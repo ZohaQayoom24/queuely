@@ -7,7 +7,7 @@ const EMPTY_SUMMARY = {
   total: 0,
   waiting: 0,
   completed: 0,
-  skipped: 0,
+  noShow: 0,
 };
 
 const STATUS_FILTERS = [
@@ -16,7 +16,8 @@ const STATUS_FILTERS = [
   { label: "Called", value: "called" },
   { label: "In Consultation", value: "in_service" },
   { label: "Completed", value: "completed" },
-  { label: "Skipped", value: "skipped" },
+  { label: "No Show", value: "no_show" },
+  { label: "Legacy skipped", value: "skipped" },
 ];
 
 const BUTTON_BASE =
@@ -43,7 +44,7 @@ function getStatusLabel(status) {
     called: "Called",
     in_service: "In Consultation",
     completed: "Completed",
-    skipped: "Skipped",
+    no_show: "No Show",
     cancelled: "Cancelled",
   };
 
@@ -56,7 +57,7 @@ function getStatusStyle(status) {
     called: "border-blue-200 bg-blue-50 text-blue-700",
     in_service: "border-purple-200 bg-purple-50 text-purple-700",
     completed: "border-emerald-200 bg-emerald-50 text-emerald-700",
-    skipped: "border-rose-200 bg-rose-50 text-rose-700",
+    no_show: "border-rose-200 bg-rose-50 text-rose-700",
     cancelled: "border-slate-200 bg-slate-100 text-slate-600",
   };
 
@@ -468,8 +469,8 @@ export default function LiveQueueClient() {
             tone: "text-emerald-600 bg-emerald-50 border-emerald-100",
           },
           {
-            label: "Skipped",
-            value: summary.skipped,
+            label: "No Show",
+            value: summary.noShow,
             icon: "↷",
             tone: "text-rose-600 bg-rose-50 border-rose-100",
           },
@@ -564,6 +565,15 @@ export default function LiveQueueClient() {
                       <button
                         type="button"
                         disabled={actionLoading}
+                        onClick={() => handleTokenAction("no_show", activeToken)}
+                        className={`${BUTTON_BASE} border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100`}
+                      >
+                        No Show
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={actionLoading}
                         onClick={() => handleTokenAction("start", activeToken)}
                         className={`${BUTTON_BASE} bg-blue-600 text-white shadow-md shadow-blue-500/20 hover:bg-blue-700`}
                       >
@@ -574,15 +584,6 @@ export default function LiveQueueClient() {
 
                   {activeToken.status === "in_service" && (
                     <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={actionLoading}
-                        onClick={() => handleTokenAction("skip", activeToken)}
-                        className={`${BUTTON_BASE} border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100`}
-                      >
-                        Skip
-                      </button>
-
                       <button
                         type="button"
                         disabled={actionLoading}
@@ -628,7 +629,7 @@ export default function LiveQueueClient() {
 
               {activeToken && (
                 <p className="mt-3 text-center text-xs text-slate-400">
-                  Complete or skip the active patient before calling the next
+                  Complete the active consultation before calling the next
                   one.
                 </p>
               )}
@@ -867,6 +868,15 @@ export default function LiveQueueClient() {
                             <button
                               type="button"
                               disabled={actionLoading}
+                              onClick={() => handleTokenAction("no_show", token)}
+                              className="rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                            >
+                              No Show
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={actionLoading}
                               onClick={() => handleTokenAction("start", token)}
                               className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                             >
@@ -877,15 +887,6 @@ export default function LiveQueueClient() {
 
                         {token.status === "in_service" && (
                           <>
-                            <button
-                              type="button"
-                              disabled={actionLoading}
-                              onClick={() => handleTokenAction("skip", token)}
-                              className="rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                            >
-                              Skip
-                            </button>
-
                             <button
                               type="button"
                               disabled={actionLoading}

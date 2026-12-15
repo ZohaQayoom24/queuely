@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { AuthorizationError } from "@/lib/authorization";
-import { requireClinicModuleAccess } from "@/lib/authorization";
+import { requireClinicAccess } from "@/lib/tenant";
 import { readJsonBody, RequestBodyError } from "@/lib/request-body";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/client-ip";
@@ -15,7 +15,7 @@ import {
   recallToken,
   startConsultation,
   completeToken,
-  skipToken,
+  markTokenNoShow,
   updateTokenPriority,
   setQueuePaused,
 } from "@/services/liveQueueService";
@@ -53,7 +53,7 @@ function handleKnownError(error) {
 // GET: Fetch today's live queue.
 export async function GET() {
   try {
-    const access = await requireClinicModuleAccess("live_queue");
+    const access = await requireClinicAccess();
 
     const queue = await getLiveQueue({
       clinicId: access.clinicId,
@@ -100,7 +100,7 @@ export async function POST(request) {
       );
     }
 
-    const access = await requireClinicModuleAccess("live_queue");
+    const access = await requireClinicAccess();
 
     const contentType = request.headers.get("content-type") || "";
 
@@ -191,12 +191,12 @@ export async function POST(request) {
         message = `Token #${result.tokenNumber} completed successfully.`;
         break;
 
-      case "skip":
-        result = await skipToken({
+      case "no_show":
+        result = await markTokenNoShow({
           ...common,
           tokenId: action.tokenId,
         });
-        message = `Token #${result.tokenNumber} skipped successfully.`;
+        message = `Token #${result.tokenNumber} marked as No Show.`;
         break;
 
       case "priority":

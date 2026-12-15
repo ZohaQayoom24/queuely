@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { requireClinicModuleAccess } from "@/lib/authorization";
+import { requireClinicAccess } from "@/lib/tenant";
 import { AuthorizationError } from "@/lib/authorization";
 import { readJsonBody, RequestBodyError } from "@/lib/request-body";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -39,7 +39,7 @@ function errorResponse(error) {
 
 export async function GET(request) {
   try {
-    const access = await requireClinicModuleAccess("appointments");
+    const access = await requireClinicAccess();
     const params = new URL(request.url).searchParams;
 
     const date = params.get("date") || null;
@@ -58,6 +58,7 @@ export async function GET(request) {
       "called",
       "in_service",
       "completed",
+      "no_show",
       "skipped",
       "cancelled",
     ];
@@ -92,7 +93,7 @@ export async function POST(request) {
       );
     }
 
-    const access = await requireClinicModuleAccess("appointments");
+    const access = await requireClinicAccess();
 
     const contentType = request.headers.get("content-type") || "";
 

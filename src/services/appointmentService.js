@@ -20,30 +20,18 @@ function getClinicToday() {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-
 async function getExistingIdempotent(connection, clinicId, key) {
   const [rows] = await connection.execute(
-    `SELECT
-       id,
-       token_number,
-       patient_name,
-       service_name_snapshot,
-       consultation_fee,
-       DATE_FORMAT(token_date, '%Y-%m-%d') AS consultation_date,
-       TIME_FORMAT(consultation_time, '%H:%i') AS consultation_time,
-       status,
-       payment_status
+    `SELECT id, token_number, public_token_id
      FROM tokens
      WHERE clinic_id = ?
        AND idempotency_key = ?
-       AND deleted_at IS NULL
      LIMIT 1`,
     [clinicId, key],
   );
 
   return rows[0] || null;
 }
-
 
 async function allocateTokenNumber(connection, clinicId, date) {
   await connection.execute(
@@ -390,161 +378,6 @@ const [result] = await connection.execute(
   }
 }
 
-function escapeHtml(value) {
-  return String(value ?? "").replace(
-    /[&<>"']/g,
-    (char) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      })[char],
-  );
-}
-
-
-async function sendOnlineBookingEmail(appointment) {
-  const {
-    patientEmail,
-    patientName,
-    clinicName,
-    tokenNumber,
-    consultationDate,
-    consultationTime,
-    serviceName,
-    consultationFee,
-  } = appointment;
-
-  if (!patientEmail) {
-    return false;
-  }
-
-  await sendEmail({
-    to: patientEmail,
-    fromName: "Queuely",
-    subject: `Appointment Confirmed - Token #${tokenNumber}`,
-
-    text: `
-Hello ${patientName},
-
-Your appointment has been successfully booked with ${clinicName}.
-
-APPOINTMENT DETAILS
-
-Clinic: ${clinicName}
-Token Number: #${tokenNumber}
-Service: ${serviceName}
-Date: ${consultationDate}
-Time: ${consultationTime}
-Consultation Fee: PKR ${consultationFee}
-
-IMPORTANT RECEPTION INSTRUCTIONS
-
-Your appointment booking is confirmed.
-
-Please arrive at the clinic reception at least 5 minutes before your scheduled appointment time.
-
-Complete your payment at the reception. Once your payment is verified by the receptionist, your token will be activated and added to the live clinic queue.
-
-After activation, you will be able to track your token and queue position.
-
-Thank you for choosing Queuely.
-
-Queuely
-Skip the queue, not the doctor.
-    `.trim(),
-
-    html: `
-      <!DOCTYPE html>
-      <html>
-        <body style="margin:0;padding:30px;background:#f1f5f9;font-family:Arial,sans-serif;">
-          <div style="max-width:520px;margin:auto;background:#ffffff;border-radius:16px;padding:32px;">
-
-            <h1 style="color:#2563eb;margin-bottom:8px;">Queuely</h1>
-
-            <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:16px;margin:22px 0;">
-              <h2 style="color:#047857;margin:0;font-size:21px;">
-                Appointment Confirmed!
-              </h2>
-              <p style="color:#065f46;margin:8px 0 0;line-height:1.6;">
-                Your appointment has been successfully booked.
-              </p>
-            </div>
-
-            <p style="color:#334155;">Hello ${escapeHtml(patientName)},</p>
-
-            <p style="color:#334155;line-height:1.6;">
-              Your appointment with <strong>${escapeHtml(clinicName)}</strong>
-              has been confirmed.
-            </p>
-
-            <div style="background:#eff6ff;border:1px solid #dbeafe;padding:20px;border-radius:12px;margin:20px 0;">
-
-              <p style="color:#64748b;font-size:12px;font-weight:bold;letter-spacing:1px;text-align:center;margin:0;">
-                YOUR TOKEN NUMBER
-              </p>
-
-              <h1 style="color:#2563eb;text-align:center;font-size:38px;margin:10px 0 18px;">
-                #${escapeHtml(tokenNumber)}
-              </h1>
-
-              <hr style="border:none;border-top:1px solid #dbeafe;">
-
-              <p><strong>Clinic:</strong> ${escapeHtml(clinicName)}</p>
-              <p><strong>Patient:</strong> ${escapeHtml(patientName)}</p>
-              <p><strong>Service:</strong> ${escapeHtml(serviceName)}</p>
-              <p><strong>Date:</strong> ${escapeHtml(consultationDate)}</p>
-              <p><strong>Time:</strong> ${escapeHtml(consultationTime)}</p>
-              <p><strong>Consultation Fee:</strong> PKR ${escapeHtml(consultationFee)}</p>
-            </div>
-
-            <div style="background:#ecfeff;border:1px solid #a5f3fc;border-radius:12px;padding:20px;margin-top:22px;">
-
-              <h3 style="color:#155e75;margin-top:0;">
-                Important Reception Instructions
-              </h3>
-
-              <p style="color:#164e63;line-height:1.7;">
-                Your appointment booking is confirmed.
-              </p>
-
-              <p style="color:#164e63;line-height:1.7;">
-                Please arrive at the clinic reception at least
-                <strong>5 minutes before your scheduled appointment time.</strong>
-              </p>
-
-              <p style="color:#164e63;line-height:1.7;">
-                Complete your payment at the reception. Once your payment
-                is verified by the receptionist, your token will be
-                activated and added to the live clinic queue.
-              </p>
-
-              <p style="color:#164e63;line-height:1.7;margin-bottom:0;">
-                After activation, you will be able to track your token
-                and queue position.
-              </p>
-
-            </div>
-
-            <hr style="border:none;border-top:1px solid #e2e8f0;margin:25px 0;">
-
-            <p style="color:#64748b;font-size:12px;line-height:1.6;">
-              Thank you for choosing Queuely.<br>
-              <strong>Queuely — Skip the queue, not the doctor.</strong>
-            </p>
-
-          </div>
-        </body>
-      </html>
-    `,
-  });
-
-  return true;
-}
-
-
 
 export async function createOnlineAppointment({ clinicSlug, ipAddress, data }) {
   if (
@@ -568,7 +401,6 @@ export async function createOnlineAppointment({ clinicSlug, ipAddress, data }) {
   }
 
   const connection = await pool.getConnection();
-  let connectionReleased = false;
 
   try {
     await connection.beginTransaction();
@@ -584,7 +416,8 @@ export async function createOnlineAppointment({ clinicSlug, ipAddress, data }) {
        WHERE c.slug = ?
          AND c.is_active = 1
          AND c.archived_at IS NULL
-       LIMIT 1`,
+       LIMIT 1
+       FOR UPDATE`,
       [clinicSlug.trim()],
     );
 
@@ -592,7 +425,6 @@ export async function createOnlineAppointment({ clinicSlug, ipAddress, data }) {
 
     if (!clinic) {
       await connection.rollback();
-
       return {
         success: false,
         status: 404,
@@ -602,7 +434,6 @@ export async function createOnlineAppointment({ clinicSlug, ipAddress, data }) {
 
     if (!clinic.online_token_enabled) {
       await connection.rollback();
-
       return {
         success: false,
         status: 403,
@@ -627,14 +458,8 @@ export async function createOnlineAppointment({ clinicSlug, ipAddress, data }) {
         appointment: {
           id: existing.id,
           tokenNumber: existing.token_number,
+          publicTokenId: existing.public_token_id,
           clinicName: clinic.clinic_name,
-          patientName: existing.patient_name,
-          consultationDate: existing.consultation_date,
-          consultationTime: existing.consultation_time,
-          serviceName: existing.service_name_snapshot,
-          consultationFee: existing.consultation_fee,
-          status: existing.status,
-          paymentStatus: existing.payment_status,
         },
       };
     }
@@ -647,7 +472,6 @@ export async function createOnlineAppointment({ clinicSlug, ipAddress, data }) {
 
     if (!service) {
       await connection.rollback();
-
       return {
         success: false,
         status: 400,
@@ -679,6 +503,19 @@ export async function createOnlineAppointment({ clinicSlug, ipAddress, data }) {
     const dailyLimit = Number(clinic.daily_online_limit);
     const issued = Number(sequence.online_tokens_issued);
 
+    if (
+      !Number.isSafeInteger(dailyLimit) ||
+      dailyLimit < 0 ||
+      issued >= dailyLimit
+    ) {
+      await connection.rollback();
+      return {
+        success: false,
+        status: 409,
+        message: "Today's online booking limit has been reached.",
+      };
+    }
+
     existing = await getExistingIdempotent(
       connection,
       clinicId,
@@ -694,29 +531,9 @@ export async function createOnlineAppointment({ clinicSlug, ipAddress, data }) {
         appointment: {
           id: existing.id,
           tokenNumber: existing.token_number,
+          publicTokenId: existing.public_token_id,
           clinicName: clinic.clinic_name,
-          patientName: existing.patient_name,
-          consultationDate: existing.consultation_date,
-          consultationTime: existing.consultation_time,
-          serviceName: existing.service_name_snapshot,
-          consultationFee: existing.consultation_fee,
-          status: existing.status,
-          paymentStatus: existing.payment_status,
         },
-      };
-    }
-
-    if (
-      !Number.isSafeInteger(dailyLimit) ||
-      dailyLimit < 0 ||
-      issued >= dailyLimit
-    ) {
-      await connection.rollback();
-
-      return {
-        success: false,
-        status: 409,
-        message: "Today's online booking limit has been reached.",
       };
     }
 
@@ -800,86 +617,32 @@ export async function createOnlineAppointment({ clinicSlug, ipAddress, data }) {
       ],
     );
 
-    await createAuditLog({
-      actorUserId: null,
-      clinicId,
-      action: "online_appointment_created",
-      entityType: "token",
-      entityId: result.insertId,
-      details: {
-        tokenNumber,
-        serviceId: service.id,
-        consultationDate: data.consultationDate,
-        source: "online_booking",
-      },
-      ipAddress,
-      connection,
-    });
-
     await connection.commit();
 
-    const appointment = {
-      id: result.insertId,
-      publicTokenId,
-      tokenNumber,
-      clinicName: clinic.clinic_name,
-      patientName: data.patientName,
-      patientEmail: data.patientEmail || null,
-      consultationDate: data.consultationDate,
-      consultationTime: data.consultationTime,
-      serviceName: service.name,
-      consultationFee: service.consultation_fee,
-      status: "pending_confirmation",
-      paymentStatus: "pending",
+    return {
+      success: true,
+      duplicate: false,
+      appointment: {
+        id: result.insertId,
+        tokenNumber,
+        publicTokenId,
+        clinicName: clinic.clinic_name,
+        patientName: data.patientName,
+        consultationDate: data.consultationDate,
+        consultationTime: data.consultationTime,
+        serviceName: service.name,
+        consultationFee: service.consultation_fee,
+        status: "pending_confirmation",
+        paymentStatus: "pending",
+      },
     };
-
-    // Release the database connection before contacting SMTP.
-    connection.release();
-    connectionReleased = true;
-
-    let emailSent = false;
-
-    if (appointment.patientEmail) {
-      try {
-        emailSent = await sendOnlineBookingEmail(appointment);
-      } catch (emailError) {
-        console.error(
-          "Online booking confirmation email failed:",
-          emailError.message,
-        );
-      }
-    }
-
-   return {
-  success: true,
-  duplicate: false,
-  emailSent,
-  appointment: {
-    id: appointment.id,
-    tokenNumber: appointment.tokenNumber,
-    clinicName: appointment.clinicName,
-    patientName: appointment.patientName,
-    consultationDate: appointment.consultationDate,
-    consultationTime: appointment.consultationTime,
-    serviceName: appointment.serviceName,
-    consultationFee: appointment.consultationFee,
-    status: appointment.status,
-    paymentStatus: appointment.paymentStatus,
-  },
-};
   } catch (error) {
-    if (!connectionReleased) {
-      await connection.rollback();
-    }
-
+    await connection.rollback();
     throw error;
   } finally {
-    if (!connectionReleased) {
-      connection.release();
-    }
+    connection.release();
   }
 }
-
 
 export async function updateAppointment({
   clinicId,
@@ -1027,7 +790,7 @@ export async function deleteAppointment({
     await connection.beginTransaction();
 
     const [rows] = await connection.execute(
-      `SELECT id, status
+      `SELECT id, status, booking_source, token_date
        FROM tokens
        WHERE id = ? AND clinic_id = ? AND deleted_at IS NULL
        LIMIT 1
@@ -1055,16 +818,40 @@ export async function deleteAppointment({
       };
     }
 
-    const shouldCancel = ["waiting", "called"].includes(current.status);
+    const shouldCancel = ["pending_confirmation", "waiting", "called"].includes(
+      current.status,
+    );
+    const restoreOnlineCapacity =
+      current.booking_source === "online" &&
+      current.status === "pending_confirmation";
 
     await connection.execute(
       `UPDATE tokens
        SET deleted_at = NOW(),
-           status = IF(status IN ('waiting', 'called'), 'cancelled', status),
-           cancelled_at = IF(status IN ('waiting', 'called'), NOW(), cancelled_at)
+           cancelled_at = IF(
+             status IN ('pending_confirmation', 'waiting', 'called'),
+             NOW(),
+             cancelled_at
+           ),
+           status = IF(
+             status IN ('pending_confirmation', 'waiting', 'called'),
+             'cancelled',
+             status
+           )
        WHERE id = ? AND clinic_id = ?`,
       [appointmentId, clinicId],
     );
+
+    // Release one online booking slot only for an unactivated reservation.
+    // Token numbers are never reused; only the daily capacity counter is restored.
+    if (restoreOnlineCapacity) {
+      await connection.execute(
+        `UPDATE daily_sequences
+         SET online_tokens_issued = GREATEST(online_tokens_issued - 1, 0)
+         WHERE clinic_id = ? AND token_date = ?`,
+        [clinicId, current.token_date],
+      );
+    }
 
     if (shouldCancel) {
       await connection.execute(

@@ -3,7 +3,7 @@ export const TOKEN_STATUS = Object.freeze({
   CALLED: "called",
   IN_SERVICE: "in_service",
   COMPLETED: "completed",
-  SKIPPED: "skipped",
+  NO_SHOW: "no_show",
   CANCELLED: "cancelled",
 });
 

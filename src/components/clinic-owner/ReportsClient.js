@@ -91,6 +91,7 @@ function statusStyle(status) {
     in_service: "bg-violet-50 text-violet-700",
     completed: "bg-emerald-50 text-emerald-700",
     skipped: "bg-orange-50 text-orange-700",
+    no_show: "bg-rose-50 text-rose-700",
     cancelled: "bg-rose-50 text-rose-700",
   };
   return styles[status] || "bg-slate-100 text-slate-600";
@@ -557,7 +558,8 @@ export default function ReportsClient() {
                   <option value="called">Called</option>
                   <option value="in_service">In service</option>
                   <option value="completed">Completed</option>
-                  <option value="skipped">Skipped</option>
+                  <option value="skipped">Legacy skipped</option>
+                  <option value="no_show">No Show</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
               </label>

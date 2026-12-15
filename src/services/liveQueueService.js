@@ -225,8 +225,8 @@ export async function getLiveQueue({ clinicId }) {
     const completedCount = tokens.filter(
       (token) => token.status === "completed",
     ).length;
-    const skippedCount = tokens.filter(
-      (token) => token.status === "skipped",
+    const noShowCount = tokens.filter(
+      (token) => token.status === "no_show",
     ).length;
 
     return {
@@ -241,7 +241,7 @@ export async function getLiveQueue({ clinicId }) {
         total: tokens.length,
         waiting: waitingCount,
         completed: completedCount,
-        skipped: skippedCount,
+        noShow: noShowCount,
       },
       tokens,
     };
@@ -442,41 +442,52 @@ export async function completeToken({ clinicId, userId, tokenId }) {
   });
 }
 
-export async function skipToken({ clinicId, userId, tokenId }) {
+export async function markTokenNoShow({ clinicId, userId, tokenId }) {
   return withQueueLock({ clinicId, userId }, async (connection) => {
     const token = await getTokenForUpdate(connection, clinicId, tokenId);
 
-    if (!ACTIVE_STATUSES.includes(token.status)) {
+    // No Show is only valid after the receptionist has called the patient.
+    // An in-service consultation must never be marked as a missed call.
+    if (token.status !== "called") {
       throw new QueueError(
-        "Only a called or in-service token can be skipped.",
+        "Only a called patient can be marked as No Show.",
         409,
       );
     }
 
     const [updated] = await connection.execute(
       `UPDATE tokens
-       SET status = 'skipped', skipped_at = NOW()
-       WHERE id = ? AND clinic_id = ? AND status = ?`,
-      [tokenId, clinicId, token.status],
+       SET status = 'no_show', no_show_at = NOW()
+       WHERE id = ? AND clinic_id = ? AND status = 'called'`,
+      [tokenId, clinicId],
     );
 
     if (updated.affectedRows !== 1) {
       throw new QueueError("This token has already been updated.", 409);
     }
 
+    if (token.booking_source === "online") {
+      await connection.execute(
+        `UPDATE daily_sequences
+         SET online_tokens_issued = GREATEST(online_tokens_issued - 1, 0)
+         WHERE clinic_id = ? AND token_date = ?`,
+        [clinicId, token.token_date],
+      );
+    }
+
     await recordQueueEvent(connection, {
       clinicId,
       userId,
       tokenId,
-      eventType: "token_skipped",
-      oldStatus: token.status,
-      newStatus: "skipped",
+      eventType: "token_no_show",
+      oldStatus: "called",
+      newStatus: "no_show",
     });
 
     await recordAudit(connection, {
       clinicId,
       userId,
-      action: "queue.token_skipped",
+      action: "queue.token_no_show",
       tokenId,
       details: { tokenNumber: token.token_number },
     });

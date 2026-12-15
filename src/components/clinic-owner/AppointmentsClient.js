@@ -105,6 +105,7 @@ function statusStyle(status) {
     in_service: "bg-violet-50 text-violet-700 border-violet-100",
     completed: "bg-emerald-50 text-emerald-700 border-emerald-100",
     skipped: "bg-orange-50 text-orange-700 border-orange-100",
+    no_show: "bg-rose-50 text-rose-700 border-rose-100",
     cancelled: "bg-rose-50 text-rose-700 border-rose-100",
     pending_confirmation: "bg-orange-50 text-orange-700 border-orange-100",
   };
@@ -645,7 +646,8 @@ const payload = {
               <option value="called">Called</option>
               <option value="in_service">In service</option>
               <option value="completed">Completed</option>
-              <option value="skipped">Skipped</option>
+              <option value="skipped">Legacy skipped</option>
+              <option value="no_show">No Show</option>
               <option value="cancelled">Cancelled</option>
               <option value="pending_confirmation">Pending confirmation</option>
             </select>

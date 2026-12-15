@@ -60,7 +60,7 @@ function StatCard({ label, value, detail, icon, accent }) {
 }
 
 export default async function ClinicOwnerDashboard() {
-  const { clinicId, user } = await requireClinicAccess();
+  const { clinicId } = await requireClinicAccess();
 
   let clinic = null;
   let stats = {
@@ -69,7 +69,6 @@ export default async function ClinicOwnerDashboard() {
     serving: 0,
     completed: 0,
   };
-
   let recentTokens = [];
   let recentActivity = [];
   let dataError = false;
@@ -169,6 +168,7 @@ export default async function ClinicOwnerDashboard() {
     token_started: "Consultation started",
     token_completed: "Consultation completed",
     token_skipped: "Token skipped",
+    token_no_show: "Patient marked No Show",
     token_cancelled: "Token cancelled",
     priority_changed: "Queue priority updated",
     delay_updated: "Doctor delay updated",
@@ -180,6 +180,7 @@ export default async function ClinicOwnerDashboard() {
 
   return (
     <div className="space-y-7">
+      {/* Welcome */}
       <section className="flex flex-col justify-between gap-4 animate-[fadeUp_700ms_ease_both] sm:flex-row sm:items-end">
         <div>
           <span className="text-[10px] font-bold tracking-[0.22em] text-blue-600">
@@ -198,9 +199,7 @@ export default async function ClinicOwnerDashboard() {
 
         <div className="flex w-fit items-center gap-2 rounded-2xl border border-white/90 bg-white/65 px-4 py-3 text-sm font-semibold text-slate-600 shadow-sm backdrop-blur-xl">
           <span
-            className={`h-2 w-2 rounded-full ${
-              clinic?.is_open ? "bg-emerald-500" : "bg-slate-400"
-            }`}
+            className={`h-2 w-2 rounded-full ${clinic?.is_open ? "bg-emerald-500" : "bg-slate-400"}`}
           />
           {clinic?.is_open ? "Clinic Open" : "Clinic Closed"}
         </div>
@@ -213,6 +212,7 @@ export default async function ClinicOwnerDashboard() {
         </div>
       )}
 
+      {/* Statistics */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
         <StatCard
           label="Today's Tokens"
@@ -244,6 +244,7 @@ export default async function ClinicOwnerDashboard() {
         />
       </section>
 
+      {/* Queue status and today's tokens */}
       <section className="grid grid-cols-1 gap-5 xl:grid-cols-[0.85fr_1.4fr]">
         <article className="overflow-hidden rounded-[27px] border border-white/90 bg-white/65 p-6 shadow-[0_12px_35px_rgba(35,75,140,0.06)] backdrop-blur-2xl sm:p-7">
           <div className="flex items-center justify-between gap-3">
@@ -350,6 +351,7 @@ export default async function ClinicOwnerDashboard() {
         </article>
       </section>
 
+      {/* Recent clinic activity */}
       <section className="rounded-[27px] border border-white/90 bg-white/65 p-6 shadow-[0_12px_35px_rgba(35,75,140,0.06)] backdrop-blur-2xl sm:p-7">
         <div>
           <span className="text-[10px] font-bold tracking-[0.2em] text-blue-600">

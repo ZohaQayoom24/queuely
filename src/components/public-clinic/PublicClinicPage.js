@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import PublicClinicHeader from "./PublicClinicHeader";
 import {
   Card,
@@ -18,6 +18,9 @@ import {
   HeartPulse,
   ShieldCheck,
   Stethoscope,
+  Mail,
+MapPin,
+Phone,
 } from "lucide-react";
 
 
@@ -481,10 +484,398 @@ function BookingModal({ clinic, onClose }) {
 }
 
 
+function TrackingModal({ clinic, onClose }) {
+  const [token, setToken] = useState("");
+  const [last4, setLast4] = useState("");
+  const [tracking, setTracking] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [live, setLive] = useState(false);
+
+  const eventSourceRef = useRef(null);
+
+  function closeStream() {
+    eventSourceRef.current?.close();
+    eventSourceRef.current = null;
+    setLive(false);
+  }
+
+  useEffect(() => {
+    return () => {
+      eventSourceRef.current?.close();
+    };
+  }, []);
+
+  async function handleTrack(event) {
+    event.preventDefault();
+
+    setError("");
+    setTracking(null);
+    closeStream();
+
+    if (!token.trim() || !/^\d{4}$/.test(last4)) {
+      setError("Enter your token number and the last 4 digits of your phone.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const query = new URLSearchParams({
+        clinic: clinic.slug,
+        token: token.trim(),
+        last4,
+      });
+
+      const response = await fetch(
+        `/api/public/track?${query.toString()}`,
+        { cache: "no-store" },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success || !result.tracking) {
+        throw new Error(result.message || "Unable to find your token.");
+      }
+
+      setTracking(result.tracking);
+
+      const stream = new EventSource(
+        `/api/public/track/stream?${query.toString()}`,
+      );
+
+      eventSourceRef.current = stream;
+
+      stream.addEventListener("open", () => setLive(true));
+
+      stream.addEventListener("tracking", (message) => {
+        try {
+          const data = JSON.parse(message.data);
+          setTracking(data);
+        } catch {
+          // Ignore malformed stream messages.
+        }
+      });
+
+      stream.addEventListener("tracking-error", () => {
+        closeStream();
+      });
+
+      stream.onerror = () => {
+        setLive(false);
+      };
+    } catch (err) {
+      setError(err.message || "Something went wrong. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const patient = tracking?.patientToken;
+  const current = tracking?.currentToken;
+
+  const statusLabels = {
+    waiting: "Waiting in queue",
+    called: "Your token has been called",
+    in_service: "Consultation in progress",
+    completed: "Consultation completed",
+    skipped: "Token skipped",
+    cancelled: "Token cancelled",
+  };
+
+  const inputClass =
+    "w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-4 py-3.5 text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10 dark:border-white/10 dark:bg-slate-800/80 dark:text-white dark:focus:bg-slate-800";
+
+  return (
+    <div
+      className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-slate-950/65 p-3 backdrop-blur-xl sm:p-5"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tracking-title"
+        className="relative my-auto w-full max-w-[600px] animate-[modalEnter_0.4s_ease-out] overflow-hidden rounded-[30px] border border-white/70 bg-white/90 shadow-[0_30px_100px_rgba(15,23,42,0.30)] backdrop-blur-2xl dark:border-white/15 dark:bg-[#101a30]/95 dark:shadow-[0_30px_100px_rgba(0,0,0,0.55)]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="pointer-events-none absolute -right-24 -top-28 h-64 w-64 rounded-full bg-blue-400/25 blur-[80px]" />
+        <div className="pointer-events-none absolute -bottom-28 -left-24 h-64 w-64 rounded-full bg-cyan-400/20 blur-[80px]" />
+
+        {/* Modal Header */}
+        <div className="relative flex items-start justify-between gap-4 border-b border-slate-200/70 px-6 pb-6 pt-7 dark:border-white/10 sm:px-8">
+          <div className="flex items-center gap-4">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-cyan-500 text-2xl font-black text-white shadow-lg shadow-blue-500/25">
+              Q
+            </div>
+
+            <div>
+              <span className="text-[10px] font-bold tracking-[0.2em] text-blue-600 dark:text-cyan-300">
+                LIVE QUEUE TRACKING
+              </span>
+              <h2
+                id="tracking-title"
+                className="mt-1 text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl"
+              >
+                Track Your Token
+              </h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Stay updated with your clinic queue.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close tracking"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white/70 text-xl text-slate-500 transition hover:rotate-90 hover:border-red-200 hover:bg-red-50 hover:text-red-500 dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-300"
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="relative max-h-[75vh] overflow-y-auto px-6 py-6 sm:px-8 sm:py-7">
+
+          {/* Tracking Form */}
+          {!tracking && (
+            <form onSubmit={handleTrack} className="space-y-5">
+              <div className="rounded-2xl border border-blue-200/60 bg-blue-50/50 p-4 dark:border-blue-400/15 dark:bg-blue-500/[0.07]">
+                <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">
+                  Enter your token number and the last four digits of your
+                  registered phone number to view your queue status.
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-[13px] font-semibold text-slate-700 dark:text-slate-300">
+                  Token Number
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]+"
+                  required
+                  value={token}
+                  onChange={(event) =>
+                    setToken(event.target.value.replace(/\D/g, ""))
+                  }
+                  placeholder="Enter your token number"
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-[13px] font-semibold text-slate-700 dark:text-slate-300">
+                  Last 4 Digits of Registered Phone
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  minLength={4}
+                  required
+                  value={last4}
+                  onChange={(event) =>
+                    setLast4(event.target.value.replace(/\D/g, "").slice(0, 4))
+                  }
+                  placeholder="e.g. 1234"
+                  className={inputClass}
+                />
+              </div>
+
+              {error && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700 dark:border-red-400/20 dark:bg-red-500/10 dark:text-red-300"
+                >
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-blue-600 to-cyan-500 px-5 py-4 text-sm font-bold text-white shadow-[0_10px_25px_rgba(37,99,235,0.25)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(37,99,235,0.35)] disabled:cursor-wait disabled:opacity-60"
+              >
+                {loading ? (
+                  <>
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                    Checking Your Token...
+                  </>
+                ) : (
+                  <>
+                    Track My Token
+                    <span className="transition-transform group-hover:translate-x-1">
+                      →
+                    </span>
+                  </>
+                )}
+              </button>
+
+              <p className="text-center text-[11px] text-slate-400 dark:text-slate-500">
+                Your details are verified securely.
+              </p>
+            </form>
+          )}
+
+          {/* Tracking Result */}
+          {tracking && patient && (
+            <div className="space-y-5">
+              <div className="relative overflow-hidden rounded-[24px] border border-blue-200/60 bg-gradient-to-br from-blue-50 to-cyan-50 p-6 text-center dark:border-white/10 dark:from-blue-500/15 dark:to-cyan-500/[0.06]">
+                <span className="text-[10px] font-bold tracking-[0.2em] text-blue-600 dark:text-cyan-300">
+                  YOUR TOKEN NUMBER
+                </span>
+
+                <h3 className="mt-2 text-5xl font-black tracking-tight text-blue-700 dark:text-white">
+                  #{patient.tokenNumber}
+                </h3>
+
+                <p className="mt-3 text-sm font-semibold text-slate-700 dark:text-blue-200">
+                  {statusLabels[patient.status] || patient.status}
+                </p>
+
+                <div className="mt-4 flex justify-center">
+                  <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-bold tracking-wider ${
+                    live
+                      ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-600 dark:text-emerald-300"
+                      : "border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300"
+                  }`}>
+                    <span className={`h-2 w-2 rounded-full ${live ? "animate-pulse bg-emerald-500" : "bg-amber-500"}`} />
+                    {live ? "LIVE UPDATES" : "CONNECTING"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-2xl border border-slate-200/80 bg-white/60 p-5 dark:border-white/10 dark:bg-white/[0.05]">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Patients Ahead
+                  </p>
+                  <strong className="mt-2 block text-3xl font-extrabold text-slate-900 dark:text-white">
+                    {patient.status === "waiting" ? patient.patientsAhead : "—"}
+                  </strong>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200/80 bg-white/60 p-5 dark:border-white/10 dark:bg-white/[0.05]">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Estimated Wait
+                  </p>
+                  <strong className="mt-2 block text-3xl font-extrabold text-slate-900 dark:text-white">
+                    {patient.status === "waiting"
+                      ? `${patient.estimatedWaitMinutes} min`
+                      : patient.status === "completed"
+                        ? "Done"
+                        : "Now"}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200/80 bg-white/50 p-5 dark:border-white/10 dark:bg-white/[0.04]">
+                <h3 className="mb-4 text-sm font-bold text-slate-900 dark:text-white">
+                  Current Queue
+                </h3>
+
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-blue-50/80 p-4 dark:bg-blue-500/10">
+                  <div>
+                    <p className="text-[10px] font-bold tracking-wider text-blue-600 dark:text-cyan-300">
+                      NOW SERVING
+                    </p>
+                    <strong className="mt-1 block text-2xl text-slate-900 dark:text-white">
+                      {current ? `#${current.tokenNumber}` : "—"}
+                    </strong>
+                  </div>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    {current
+                      ? current.status === "in_service"
+                        ? "In consultation"
+                        : "Token called"
+                      : "No active token"}
+                  </span>
+                </div>
+
+                <div className="mt-5 grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="mb-2 text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Past Tokens
+                    </p>
+                    {tracking.pastTokens?.length ? (
+                      tracking.pastTokens.map((item) => (
+                        <div key={item.tokenNumber} className="mb-2 flex justify-between rounded-lg bg-slate-100 px-3 py-2 text-xs dark:bg-white/[0.06]">
+                          <strong>#{item.tokenNumber}</strong>
+                          <span className="text-slate-500">Completed</span>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-400">No completed tokens.</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="mb-2 text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Upcoming
+                    </p>
+                    {tracking.upcomingTokens?.length ? (
+                      tracking.upcomingTokens.map((item) => (
+                        <div key={item.tokenNumber} className="mb-2 flex justify-between rounded-lg bg-slate-100 px-3 py-2 text-xs dark:bg-white/[0.06]">
+                          <strong>#{item.tokenNumber}</strong>
+                          <span className="text-slate-500">Waiting</span>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-400">No upcoming tokens.</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {tracking.queue?.isPaused && (
+                <p className="rounded-xl border border-amber-300/40 bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                  The clinic queue is temporarily paused. Your estimated wait may change.
+                </p>
+              )}
+
+              {!tracking.queue?.isOpen && (
+                <p className="rounded-xl border border-amber-300/40 bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                  The clinic is currently closed.
+                </p>
+              )}
+
+              <div className="flex flex-wrap justify-between gap-3 border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
+                <span>
+                  Average consultation: {tracking.queue?.averageTime ?? "—"} min
+                </span>
+                <span>
+                  {tracking.queue?.waitingCount ?? "—"} patients waiting
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  closeStream();
+                  setTracking(null);
+                  setToken("");
+                  setLast4("");
+                  setError("");
+                }}
+                className="w-full rounded-xl border border-blue-200 bg-blue-50/70 px-5 py-3.5 text-sm font-bold text-blue-700 transition hover:bg-blue-100 dark:border-white/10 dark:bg-white/[0.05] dark:text-cyan-200 dark:hover:bg-white/10"
+              >
+                Track Another Token
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
 
 
 export default function PublicClinicPage({ clinic }) {
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [trackingOpen, setTrackingOpen] = useState(false);
   const [activeAction, setActiveAction] = useState("walk");
   const [skipAnimation, setSkipAnimation] = useState(false);
 
@@ -530,7 +921,7 @@ export default function PublicClinicPage({ clinic }) {
     return () => media.removeEventListener("change", handleChange);
   }, []);
 
-  const trackUrl = `/${encodeURIComponent(clinic.slug)}/track`;
+ 
 
   return (
     <main className="min-h-screen overflow-x-clip bg-[#f7faff] text-slate-800 dark:bg-[#080D1B] dark:text-slate-100">
@@ -604,13 +995,14 @@ export default function PublicClinicPage({ clinic }) {
           <span className="ml-2">→</span>
         </Button>
 
-        <Button
-          asChild
-          variant="outline"
-          className="h-12 rounded-2xl border-blue-200 bg-white/50 px-7 text-sm font-bold text-blue-700 backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:bg-white/80 dark:border-white/15 dark:bg-white/[0.06] dark:text-cyan-200 dark:hover:bg-white/10"
-        >
-          <a href={trackUrl}>Track Your Token</a>
-        </Button>
+       <Button
+  type="button"
+  variant="outline"
+  onClick={() => setTrackingOpen(true)}
+  className="h-12 rounded-2xl border-blue-200 bg-white/50 px-7 text-sm font-bold text-blue-700 backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:bg-white/80 dark:border-white/15 dark:bg-white/[0.06] dark:text-cyan-200 dark:hover:bg-white/10"
+>
+  Track Your Token
+</Button>
       </div>
 
       {/* CLINIC STATS */}
@@ -1003,7 +1395,9 @@ export default function PublicClinicPage({ clinic }) {
             onClick={() => setBookingOpen(true)}
             className="mt-8 h-12 w-full rounded-xl bg-blue-600 font-semibold text-white shadow-lg shadow-blue-600/20 transition-all duration-300 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-blue-600/30 disabled:cursor-not-allowed disabled:opacity-50 sm:w-fit sm:px-7"
           >
-            Book Consultation
+            <a href="#services" className="flex items-center gap-2">
+              View Services
+            </a>
             <ArrowRight className="ml-2 h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
           </Button>
 
@@ -1017,7 +1411,225 @@ export default function PublicClinicPage({ clinic }) {
     </Card>
   </div>
 </section>
+
+
+      {/* Services */}
+      <section
+        id="services"
+        className="relative isolate overflow-hidden bg-gradient-to-br from-slate-100 via-blue-50 to-slate-100 py-20 dark:from-slate-950 dark:via-slate-900 dark:to-blue-950/30 sm:py-24"
+      >
+        <div className="pointer-events-none absolute -left-24 top-16 h-80 w-80 rounded-full bg-blue-400/20 blur-[100px]" />
+        <div className="pointer-events-none absolute -right-24 bottom-0 h-80 w-80 rounded-full bg-cyan-400/20 blur-[100px]" />
+
+        <div className="relative mx-auto max-w-7xl px-5 sm:px-8">
+          <div className="rounded-[2rem] border border-white/70 bg-white/30 p-6 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-2xl dark:border-white/10 dark:bg-white/[0.06] dark:shadow-[0_24px_80px_rgba(0,0,0,0.25)] sm:p-10 lg:p-12">
+            <div className="mx-auto mb-12 max-w-2xl text-center">
+              <Badge className="mb-4 border border-blue-300/50 bg-blue-500/10 px-4 py-1.5 text-blue-700 hover:bg-blue-500/10 dark:border-blue-300/20 dark:text-blue-300">
+                Our Services
+              </Badge>
+              <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+                Medical Services
+              </h2>
+              <p className="mt-4 text-base leading-7 text-slate-600 dark:text-slate-300">
+                Professional care and medical support focused on your health
+                and well-being.
+              </p>
+            </div>
+
+            {services.length > 0 ? (
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {services.map((service, index) => {
+                  const serviceName =
+                    typeof service === "string"
+                      ? service
+                      : service.name ||
+                        service.title ||
+                        service.serviceName ||
+                        "Medical Service";
+
+                  const serviceDescription =
+                    typeof service === "object"
+                      ? service.description ||
+                        service.details ||
+                        "Professional medical care tailored to your needs."
+                      : "Professional medical care tailored to your needs.";
+
+                  return (
+                    <Card
+                      key={service.id || `${serviceName}-${index}`}
+                      className="group relative overflow-hidden rounded-3xl border border-white/80 bg-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_12px_35px_rgba(15,23,42,0.07)] backdrop-blur-2xl transition-all duration-500 hover:-translate-y-1.5 hover:border-blue-300/70 hover:bg-white/40 hover:shadow-[0_22px_50px_rgba(37,99,235,0.14)] dark:border-white/15 dark:bg-white/[0.055] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_12px_35px_rgba(0,0,0,0.2)] dark:hover:border-blue-400/30 dark:hover:bg-white/[0.09]"
+                    >
+                      <CardContent className="relative p-7">
+                        <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-300/50 bg-blue-500/10 text-blue-600 shadow-inner shadow-white/70 transition-all duration-300 group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white dark:border-blue-300/20 dark:bg-blue-400/10 dark:text-blue-300 dark:shadow-none dark:group-hover:bg-blue-500">
+                          <HeartPulse className="h-7 w-7" />
+                        </div>
+                        <h3 className="text-xl font-semibold text-slate-900 dark:text-white">
+                          {serviceName}
+                        </h3>
+                        <p className="mt-3 text-sm leading-7 text-slate-600 dark:text-slate-300">
+                          {serviceDescription}
+                        </p>
+                        <div className="mt-6 flex items-center gap-2 text-sm font-semibold text-blue-600 dark:text-blue-400">
+                          <CheckCircle2 className="h-4 w-4" />
+                          Professional Care
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-3xl border border-white/70 bg-white/20 px-6 py-12 text-center backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.04]">
+                <HeartPulse className="mx-auto mb-4 h-10 w-10 text-blue-500" />
+                <h3 className="font-semibold text-slate-900 dark:text-white">
+                  Services Coming Soon
+                </h3>
+                <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+                  Our clinic services will be listed here shortly.
+                </p>
+              </div>
+            )}
+
+         
+         </div>
+        </div>
+      </section>
+
+      {/* Contact */}
+      <section
+        id="contact"
+        className="relative isolate overflow-hidden bg-gradient-to-br from-slate-100 via-blue-50 to-white py-20 dark:from-slate-950 dark:via-slate-900 dark:to-blue-950/30 sm:py-24"
+      >
+        <div className="pointer-events-none absolute -left-24 top-10 h-80 w-80 rounded-full bg-blue-400/20 blur-[100px]" />
+        <div className="pointer-events-none absolute -right-24 bottom-0 h-80 w-80 rounded-full bg-cyan-400/20 blur-[100px]" />
+
+        <div className="relative mx-auto max-w-7xl px-5 sm:px-8">
+          <div className="rounded-[2rem] border border-white/70 bg-white/30 p-6 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-2xl dark:border-white/10 dark:bg-white/[0.06] dark:shadow-[0_24px_80px_rgba(0,0,0,0.25)] sm:p-10 lg:p-12">
+            <div className="mx-auto mb-12 max-w-2xl text-center">
+              <Badge className="mb-4 border border-blue-300/50 bg-blue-500/10 px-4 py-1.5 text-blue-700 hover:bg-blue-500/10 dark:border-blue-300/20 dark:text-blue-300">
+                Get In Touch
+              </Badge>
+
+              <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+                We're Here to Help
+              </h2>
+
+              <p className="mt-4 text-base leading-7 text-slate-600 dark:text-slate-300">
+                Have a question or need assistance? Contact our clinic and
+                we'll be happy to help.
+              </p>
+            </div>
+
+            <div className="grid gap-6 md:grid-cols-3">
+              {/* Phone */}
+              <a
+                href={
+                  clinic.phone
+                    ? `tel:${clinic.phone.replace(/[^\d+]/g, "")}`
+                    : undefined
+                }
+                className="group rounded-3xl border border-white/80 bg-white/25 p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_12px_35px_rgba(15,23,42,0.07)] backdrop-blur-2xl transition-all duration-500 hover:-translate-y-1 hover:border-blue-300/70 hover:bg-white/40 dark:border-white/15 dark:bg-white/[0.055] dark:shadow-[0_12px_35px_rgba(0,0,0,0.2)] dark:hover:border-blue-400/30 dark:hover:bg-white/[0.09]"
+              >
+                <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-300/50 bg-blue-500/10 text-blue-600 transition-all duration-300 group-hover:bg-blue-600 group-hover:text-white dark:border-blue-300/20 dark:text-blue-300 dark:group-hover:bg-blue-500">
+                  <Phone className="h-6 w-6" />
+                </div>
+
+                <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
+                  Call Us
+                </h3>
+
+                <p className="mt-2 break-words text-sm text-slate-600 dark:text-slate-300">
+                  {clinic.phone || "Phone number not available"}
+                </p>
+
+                <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 dark:text-blue-400">
+                  Contact Clinic
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                </span>
+              </a>
+
+              {/* Email */}
+              <a
+                href={clinic.email ? `mailto:${clinic.email}` : undefined}
+                className="group rounded-3xl border border-white/80 bg-white/25 p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_12px_35px_rgba(15,23,42,0.07)] backdrop-blur-2xl transition-all duration-500 hover:-translate-y-1 hover:border-blue-300/70 hover:bg-white/40 dark:border-white/15 dark:bg-white/[0.055] dark:shadow-[0_12px_35px_rgba(0,0,0,0.2)] dark:hover:border-blue-400/30 dark:hover:bg-white/[0.09]"
+              >
+                <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-300/50 bg-blue-500/10 text-blue-600 transition-all duration-300 group-hover:bg-blue-600 group-hover:text-white dark:border-blue-300/20 dark:text-blue-300 dark:group-hover:bg-blue-500">
+                  <Mail className="h-6 w-6" />
+                </div>
+
+                <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
+                  Email Us
+                </h3>
+
+                <p className="mt-2 break-all text-sm text-slate-600 dark:text-slate-300">
+                  {clinic.email || "Email address not available"}
+                </p>
+
+                <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 dark:text-blue-400">
+                  Send an Email
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                </span>
+              </a>
+
+              {/* Address */}
+              <div className="group rounded-3xl border border-white/80 bg-white/25 p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_12px_35px_rgba(15,23,42,0.07)] backdrop-blur-2xl transition-all duration-500 hover:-translate-y-1 hover:border-blue-300/70 hover:bg-white/40 dark:border-white/15 dark:bg-white/[0.055] dark:shadow-[0_12px_35px_rgba(0,0,0,0.2)] dark:hover:border-blue-400/30 dark:hover:bg-white/[0.09]"
+              >
+                <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-300/50 bg-blue-500/10 text-blue-600 transition-all duration-300 group-hover:bg-blue-600 group-hover:text-white dark:border-blue-300/20 dark:text-blue-300 dark:group-hover:bg-blue-500">
+                  <MapPin className="h-6 w-6" />
+                </div>
+
+                <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
+                  Visit Our Clinic
+                </h3>
+
+                <p className="mt-2 text-sm leading-7 text-slate-600 dark:text-slate-300">
+                  {clinic.address || "Clinic address not available"}
+                </p>
+
+                <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 dark:text-blue-400">
+                  Clinic Location
+                  <MapPin className="h-4 w-4" />
+                </span>
+              </div>
+            </div>
+
+        
+          </div>
+        </div>
+      </section>
+<div className="border-t border-slate-200/50 px-5 py-6 text-center dark:border-white/10">
+  <p className="text-sm text-slate-500 dark:text-slate-400">
+    © {new Date().getFullYear()} {clinic.clinicName || "Clinic"}. All rights reserved.
+  </p>
+
+  <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+    Designed & Developed with{" "}
+    <span className="font-semibold text-blue-600 dark:text-blue-400">
+      Queuely
+    </span>
+    {" "}— Smart Clinic Queue Management
+  </p>
+</div>
+
+{/* Booking Modal */}
+{bookingOpen && (
+  <BookingModal
+    clinic={clinic}
+    onClose={() => setBookingOpen(false)}
+  />
+)}
+
+{/* Tracking Modal */}
+{trackingOpen && (
+  <TrackingModal
+    clinic={clinic}
+    onClose={() => setTrackingOpen(false)}
+  />
+)}
+
 </main>
   );
 }
+
+
 

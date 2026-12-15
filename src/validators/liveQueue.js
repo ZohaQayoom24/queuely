@@ -32,7 +32,7 @@ export const liveQueueActionSchema = z.discriminatedUnion("action", [
 
   z
     .object({
-      action: z.literal("skip"),
+      action: z.literal("no_show"),
       tokenId: tokenIdSchema,
     })
     .strict(),
