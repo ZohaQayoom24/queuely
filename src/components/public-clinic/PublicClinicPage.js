@@ -1,0 +1,1023 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import PublicClinicHeader from "./PublicClinicHeader";
+import {
+  Card,
+  CardContent,
+} from "@/components/ui/card";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  ArrowRight,
+  Award,
+  CalendarCheck,
+  CheckCircle2,
+  Clock3,
+  HeartPulse,
+  ShieldCheck,
+  Stethoscope,
+} from "lucide-react";
+
+
+
+
+function getLocalDate() {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function Character({ action }) {
+  return (
+    <div className={`clinic-character action-${action}`} aria-hidden="true">
+      <div className="character-shadow" />
+      <div className="character-body">
+        <div className="character-head">
+          <div className="character-hair" />
+          <div className="character-face">
+            <span className="character-eye left" />
+            <span className="character-eye right" />
+            <span className="character-smile" />
+            <span className="character-cheek left" />
+            <span className="character-cheek right" />
+          </div>
+        </div>
+        <div className="character-neck" />
+        <div className="character-coat">
+          <div className="character-shirt" />
+          <div className="character-pocket" />
+          <div className="character-button one" />
+          <div className="character-button two" />
+        </div>
+        <div className="character-arm left-arm" />
+        <div className="character-arm right-arm" />
+        <div className="character-leg left-leg" />
+        <div className="character-leg right-leg" />
+        <div className="character-stethoscope" />
+      </div>
+    </div>
+  );
+}
+
+
+
+
+function BookingModal({ clinic, onClose }) {
+  const [form, setForm] = useState({
+    patientName: "",
+    patientPhone: "",
+    patientEmail: "",
+    serviceId: "",
+    consultationDate: getLocalDate(),
+    consultationTime: "",
+  });
+
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+
+  const services = clinic.services || [];
+
+  function updateField(event) {
+    setForm((previous) => ({
+      ...previous,
+      [event.target.name]: event.target.value,
+    }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setLoading(true);
+    setResult(null);
+
+    try {
+      const response = await fetch(
+        `/api/public/clinics/${encodeURIComponent(clinic.slug)}/appointments`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            ...form,
+            serviceId: Number(form.serviceId),
+            patientEmail: form.patientEmail || "",
+            idempotencyKey: crypto.randomUUID(),
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Unable to book your appointment.");
+      }
+
+      setResult({
+        success: true,
+        message: "Your appointment has been successfully booked.",
+        appointment: data.appointment,
+        emailSent: data.emailSent,
+      });
+    } catch (error) {
+      setResult({
+        success: false,
+        message: error.message || "Something went wrong.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const inputClass =
+    "w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-4 py-3.5 text-sm text-slate-800 outline-none transition-all duration-200 placeholder:text-slate-400 hover:border-blue-200 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10 dark:border-white/10 dark:bg-slate-800/80 dark:text-white dark:placeholder:text-slate-400 dark:focus:bg-slate-800";
+
+  const labelClass =
+    "mb-2 block text-[13px] font-semibold tracking-wide text-slate-700 dark:text-slate-300";
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/65 p-3 backdrop-blur-xl sm:p-5"
+      onClick={onClose}
+    >
+      <div
+        className="relative my-auto w-full max-w-[540px] animate-[modalEnter_0.4s_ease-out] overflow-hidden rounded-[30px] border border-white/70 bg-white/85 shadow-[0_30px_100px_rgba(15,23,42,0.30)] backdrop-blur-2xl dark:border-white/15 dark:bg-[#101a30]/90 dark:shadow-[0_30px_100px_rgba(0,0,0,0.55)]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="pointer-events-none absolute -right-24 -top-28 h-64 w-64 rounded-full bg-blue-400/25 blur-[80px]" />
+        <div className="pointer-events-none absolute -bottom-28 -left-24 h-64 w-64 rounded-full bg-cyan-400/20 blur-[80px]" />
+
+        {/* Header */}
+        <div className="relative border-b border-slate-200/70 px-6 pb-6 pt-7 dark:border-white/10 sm:px-8 sm:pt-8">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/40 bg-gradient-to-br from-blue-600 to-cyan-500 text-white shadow-lg shadow-blue-500/25">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  className="h-7 w-7"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="3" y="5" width="18" height="16" rx="3" />
+                  <path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h6" />
+                </svg>
+              </div>
+
+              <div>
+                <span className="text-[10px] font-bold tracking-[0.2em] text-blue-600 dark:text-cyan-300">
+                  ONLINE APPOINTMENT
+                </span>
+                <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+                  Book Your Visit
+                </h2>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
+                  Schedule your consultation with us.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close booking form"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white/70 text-xl text-slate-500 backdrop-blur-md transition hover:rotate-90 hover:border-red-200 hover:bg-red-50 hover:text-red-500 dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-red-500/10"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+
+        {/* Form / Success */}
+        <div className="relative px-6 py-6 sm:px-8 sm:py-7">
+          {result?.success ? (
+            <div className="relative isolate overflow-hidden rounded-[28px] border border-blue-200/60 bg-white/55 p-5 shadow-[0_20px_60px_rgba(37,99,235,0.10)] backdrop-blur-2xl dark:border-white/15 dark:bg-white/[0.05] sm:p-7">
+              <div className="pointer-events-none absolute -right-20 -top-20 -z-10 h-52 w-52 rounded-full bg-blue-400/25 blur-[70px]" />
+              <div className="pointer-events-none absolute -bottom-20 -left-16 -z-10 h-52 w-52 rounded-full bg-cyan-400/20 blur-[70px]" />
+
+              {/* Success icon */}
+              <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-[26px] border border-emerald-300/40 bg-emerald-400/10 shadow-[0_0_35px_rgba(16,185,129,0.12)] backdrop-blur-xl">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  className="h-10 w-10 text-emerald-500"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="m5 12 4 4L19 6" />
+                </svg>
+              </div>
+
+              <div className="mt-5 text-center">
+                <span className="inline-flex rounded-full border border-emerald-400/30 bg-emerald-400/10 px-4 py-1.5 text-[10px] font-bold tracking-[0.18em] text-emerald-600 dark:text-emerald-400">
+                  APPOINTMENT CONFIRMED
+                </span>
+
+                <h3 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                  Your Booking Is Confirmed!
+                </h3>
+
+                <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500 dark:text-slate-300">
+                  {result.message}
+                </p>
+              </div>
+
+              {/* Appointment details */}
+              {result.appointment && (
+                <div className="mt-7 overflow-hidden rounded-2xl border border-blue-200/60 bg-blue-50/45 backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.04]">
+                  <div className="border-b border-blue-200/50 bg-gradient-to-r from-blue-600/10 to-cyan-500/10 px-5 py-5 text-center dark:border-white/10">
+                    <p className="text-[10px] font-bold tracking-[0.2em] text-blue-600 dark:text-cyan-300">
+                      YOUR TOKEN NUMBER
+                    </p>
+
+                    <p className="mt-2 text-5xl font-black tracking-tight text-blue-700 dark:text-white">
+                      #{result.appointment.tokenNumber}
+                    </p>
+
+                    <span className="mt-3 inline-flex rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-[10px] font-bold tracking-wider text-amber-700 dark:text-amber-300">
+                      AWAITING RECEPTION VERIFICATION
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-5 p-5">
+                    {[
+                      ["Patient", result.appointment.patientName],
+                      ["Clinic", result.appointment.clinicName],
+                      ["Service", result.appointment.serviceName],
+                      ["Date", result.appointment.consultationDate],
+                      ["Time", result.appointment.consultationTime],
+                      [
+                        "Consultation Fee",
+                        result.appointment.consultationFee != null
+                          ? `PKR ${result.appointment.consultationFee}`
+                          : "Not available",
+                      ],
+                    ].map(([label, value]) => (
+                      <div key={label} className="min-w-0">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          {label}
+                        </p>
+                        <p className="mt-1 break-words text-sm font-bold text-slate-800 dark:text-slate-100">
+                          {value ?? "Not available"}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Reception instructions */}
+              <div className="mt-5 rounded-2xl border border-cyan-200/50 bg-cyan-50/45 p-4 backdrop-blur-xl dark:border-cyan-300/10 dark:bg-cyan-400/[0.05]">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-cyan-400/10 dark:text-cyan-300">
+                    ℹ
+                  </span>
+                  <p className="text-sm font-bold text-blue-900 dark:text-cyan-200">
+                    Important Instructions
+                  </p>
+                </div>
+
+                <ul className="mt-3 space-y-2.5 pl-5 text-xs leading-6 text-blue-800/90 dark:text-slate-300">
+                  <li>
+                    Your appointment booking is confirmed.
+                  </li>
+                  <li>
+                    Please arrive at the clinic reception at least{" "}
+                    <strong>5 minutes before</strong> your scheduled appointment.
+                  </li>
+                  <li>
+                    Complete your payment at the reception to verify and
+                    activate your token.
+                  </li>
+                  <li>
+                    Your token will join the live clinic queue after reception
+                    verification.
+                  </li>
+                </ul>
+              </div>
+
+              {/* Email status */}
+              {form.patientEmail && typeof result.emailSent === "boolean" && (
+                <p className="mt-4 text-center text-xs leading-5 text-slate-500 dark:text-slate-400">
+                  {result.emailSent
+                    ? "✉ Appointment details have been sent to your email."
+                    : "Your appointment is booked. Email delivery could not be completed."}
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="mt-6 w-full rounded-xl border border-blue-400/20 bg-gradient-to-r from-blue-600 to-cyan-500 px-5 py-4 text-sm font-bold text-white shadow-[0_10px_30px_rgba(37,99,235,0.25)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_14px_35px_rgba(37,99,235,0.35)]"
+              >
+                Done
+                <span className="ml-2">→</span>
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className={labelClass}>Patient Name</label>
+                <input
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  name="patientName"
+                  value={form.patientName}
+                  onChange={updateField}
+                  placeholder="Enter your full name"
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Phone Number</label>
+                <input
+                  required
+                  name="patientPhone"
+                  minLength={7}
+                  maxLength={30}
+                  value={form.patientPhone}
+                  onChange={updateField}
+                  placeholder="Enter your phone number"
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>
+                  Email Address{" "}
+                  <span className="font-normal text-slate-400">(Optional)</span>
+                </label>
+                <input
+                  type="email"
+                  name="patientEmail"
+                  maxLength={254}
+                  value={form.patientEmail}
+                  onChange={updateField}
+                  placeholder="Enter your email address"
+                  className={inputClass}
+                />
+                <p className="mt-2 flex items-start gap-1.5 text-xs leading-5 text-blue-600 dark:text-cyan-300">
+                  <span>✉</span>
+                  <span>
+                    Provide your email to receive your appointment details
+                    and reception instructions.
+                  </span>
+                </p>
+              </div>
+
+              <div>
+                <label className={labelClass}>Select Service</label>
+                <select
+                  required
+                  name="serviceId"
+                  value={form.serviceId}
+                  onChange={updateField}
+                  className={inputClass}
+                >
+                  <option value="">Choose a service</option>
+                  {services.map((service) => (
+                    <option key={service.id} value={service.id}>
+                      {service.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass}>Preferred Date</label>
+                  <input
+                    required
+                    type="date"
+                    name="consultationDate"
+                    min={getLocalDate()}
+                    value={form.consultationDate}
+                    onChange={updateField}
+                    className={`${inputClass} min-w-0 px-2.5 sm:px-4`}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Preferred Time</label>
+                  <input
+                    required
+                    type="time"
+                    name="consultationTime"
+                    value={form.consultationTime}
+                    onChange={updateField}
+                    className={`${inputClass} min-w-0 px-2.5 sm:px-4`}
+                  />
+                </div>
+              </div>
+
+              {result && !result.success && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700 dark:border-red-400/20 dark:bg-red-500/10 dark:text-red-300"
+                >
+                  {result.message}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading || services.length === 0}
+                className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-blue-600 to-cyan-500 px-5 py-4 text-sm font-bold text-white shadow-[0_10px_25px_rgba(37,99,235,0.25)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(37,99,235,0.35)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {loading ? (
+                  <>
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                    Booking Your Appointment...
+                  </>
+                ) : (
+                  <>
+                    Confirm Appointment
+                    <span className="transition-transform duration-200 group-hover:translate-x-1">
+                      →
+                    </span>
+                  </>
+                )}
+              </button>
+
+              {services.length === 0 && (
+                <p className="text-center text-xs text-amber-600">
+                  No services are currently available for booking.
+                </p>
+              )}
+
+              <p className="text-center text-[11px] leading-5 text-slate-400 dark:text-slate-500">
+                Arrive 5 minutes before your appointment and complete payment
+                at reception to activate your token in the live queue.
+              </p>
+            </form>
+          )}
+        </div>
+      </div>
+
+      <style jsx>{`
+        @keyframes modalEnter {
+          from {
+            opacity: 0;
+            transform: translateY(18px) scale(0.97);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+      `}</style>
+    </div>
+  );
+}
+
+
+
+
+export default function PublicClinicPage({ clinic }) {
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const [activeAction, setActiveAction] = useState("walk");
+  const [skipAnimation, setSkipAnimation] = useState(false);
+
+  const services = clinic.services || [];
+  const queue = clinic.queue || {};
+  const hours = clinic.hours || [];
+
+  useEffect(() => {
+    const sections = document.querySelectorAll("[data-character-action]");
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            setActiveAction(entry.target.getAttribute("data-character-action"));
+          }
+        });
+      },
+      {
+        threshold: 0.35,
+        rootMargin: "-10% 0px -25% 0px",
+      },
+    );
+
+    sections.forEach((section) => observer.observe(section));
+
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    if (media.matches) {
+      setSkipAnimation(true);
+    }
+
+    const handleChange = (event) => {
+      if (event.matches) setSkipAnimation(true);
+    };
+
+    media.addEventListener("change", handleChange);
+
+    return () => media.removeEventListener("change", handleChange);
+  }, []);
+
+  const trackUrl = `/${encodeURIComponent(clinic.slug)}/track`;
+
+  return (
+    <main className="min-h-screen overflow-x-clip bg-[#f7faff] text-slate-800 dark:bg-[#080D1B] dark:text-slate-100">
+      {/* Navigation */}
+      <PublicClinicHeader
+        clinic={clinic}
+        onBookClick={() => setBookingOpen(true)}
+      />
+
+   
+      
+
+   
+{/* HERO SECTION */}
+<section
+  id="home"
+  className="relative isolate min-h-[720px] overflow-hidden bg-[#edf5ff] dark:bg-[#080f20]"
+>
+  {/* Heartbeat background */}
+  <video
+    autoPlay
+    muted
+    loop
+    playsInline
+    aria-hidden="true"
+    className="pointer-events-none absolute inset-0 -z-20 h-full w-full object-cover opacity-25 dark:opacity-20"
+  >
+    <source
+      src="/videos/medical-heartbeat-bg.mp4"
+      type="video/mp4"
+    />
+  </video>
+
+  {/* Background overlay */}
+  <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-[#f4f8ff]/95 via-[#edf5ff]/80 to-[#e8f7ff]/70 dark:from-[#080f20]/95 dark:via-[#0b1730]/85 dark:to-[#081b32]/80" />
+
+  {/* Ambient lighting */}
+  <div className="pointer-events-none absolute -left-40 top-10 -z-10 h-[420px] w-[420px] rounded-full bg-blue-400/20 blur-[120px] dark:bg-blue-600/15" />
+  <div className="pointer-events-none absolute -right-40 bottom-0 -z-10 h-[450px] w-[450px] rounded-full bg-cyan-400/20 blur-[120px] dark:bg-cyan-500/10" />
+
+  <div className="mx-auto grid min-h-[720px] max-w-7xl grid-cols-1 items-center gap-8 px-5 py-16 sm:px-8 lg:grid-cols-2 lg:gap-10 lg:px-8">
+
+    {/* LEFT — CLINIC INTRODUCTION */}
+    <div className="relative z-10 flex flex-col justify-center">
+      <span className="inline-flex w-fit items-center gap-2 rounded-full border border-blue-200/70 bg-white/50 px-4 py-2 text-xs font-bold tracking-wider text-blue-700 shadow-sm backdrop-blur-xl dark:border-cyan-300/20 dark:bg-white/[0.06] dark:text-cyan-300">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-500 shadow-[0_0_12px_#06b6d4]" />
+        YOUR HEALTH, OUR PRIORITY
+      </span>
+
+      <h1 className="mt-7 max-w-xl text-4xl font-extrabold leading-[1.12] tracking-tight text-[#102344] dark:text-white sm:text-5xl lg:text-[60px]">
+        Better Care.
+        <span className="mt-2 block bg-gradient-to-r from-blue-600 via-cyan-500 to-blue-400 bg-clip-text text-transparent dark:from-[#9EC0EF] dark:via-cyan-300 dark:to-blue-400">
+          Healthier Lives.
+        </span>
+      </h1>
+
+      <p className="mt-6 max-w-xl text-base leading-8 text-slate-600 dark:text-slate-300 sm:text-lg">
+        Welcome to {clinic.name}. Get access to professional
+        healthcare and enjoy a smoother, smarter appointment
+        experience.
+      </p>
+
+      <div className="mt-8 flex flex-wrap gap-3">
+        <Button
+          type="button"
+          disabled={!queue.onlineEnabled}
+          onClick={() => setBookingOpen(true)}
+          className="h-12 rounded-2xl bg-gradient-to-r from-blue-600 to-cyan-500 px-7 text-sm font-bold text-white shadow-[0_8px_25px_rgba(37,99,235,0.25)] transition-all duration-300 hover:-translate-y-1 hover:from-blue-700 hover:to-cyan-600 disabled:opacity-50"
+        >
+          Book Your Appointment
+          <span className="ml-2">→</span>
+        </Button>
+
+        <Button
+          asChild
+          variant="outline"
+          className="h-12 rounded-2xl border-blue-200 bg-white/50 px-7 text-sm font-bold text-blue-700 backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:bg-white/80 dark:border-white/15 dark:bg-white/[0.06] dark:text-cyan-200 dark:hover:bg-white/10"
+        >
+          <a href={trackUrl}>Track Your Token</a>
+        </Button>
+      </div>
+
+      {/* CLINIC STATS */}
+      <div className="mt-11 grid max-w-xl grid-cols-3 gap-4 border-t border-blue-200/70 pt-7 dark:border-white/10">
+        <div>
+          <p className="text-2xl font-extrabold text-[#142b50] dark:text-white sm:text-3xl">
+            {services.length}+
+          </p>
+          <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400 sm:text-sm">
+            Medical Services
+          </p>
+        </div>
+
+        <div>
+          <p className="text-2xl font-extrabold text-[#142b50] dark:text-white sm:text-3xl">
+            {queue.averageTime || 10} min
+          </p>
+          <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400 sm:text-sm">
+            Average Consultation
+          </p>
+        </div>
+
+        <div>
+          <p
+            className={`text-2xl font-extrabold sm:text-3xl ${
+              queue.isOpen === false
+                ? "text-rose-500"
+                : "text-emerald-600 dark:text-emerald-400"
+            }`}
+          >
+            {queue.isOpen === false ? "Closed" : "Open"}
+          </p>
+          <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400 sm:text-sm">
+            Clinic Status
+          </p>
+        </div>
+      </div>
+    </div>
+
+  
+
+
+
+{/* RIGHT — DOCTOR GLASS SCENE */}
+<div className="relative flex min-h-[580px] items-center justify-center overflow-visible lg:min-h-[700px]">
+
+  {/* Soft ambient glow — kept behind the panels */}
+  <div className="pointer-events-none absolute left-1/2 top-1/2 h-[440px] w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-400/20 blur-[100px] dark:bg-blue-400/10 sm:h-[520px] sm:w-[520px]" />
+
+  {/* Rotating gradient border with a white glass surface in both themes */}
+  <div className="pointer-events-none absolute left-1/2 top-1/2 h-[470px] w-[470px] -translate-x-1/2 -translate-y-1/2 rotate-3 rounded-[3rem] bg-[conic-gradient(from_0deg,#60a5fa,#22d3ee,#a78bfa,#60a5fa)] p-[2px] animate-[spin_18s_linear_infinite] shadow-[0_0_28px_rgba(59,130,246,0.18)] dark:shadow-[0_0_24px_rgba(96,165,250,0.14)] sm:h-[530px] sm:w-[530px]">
+    <div className="h-full w-full rounded-[calc(3rem-2px)] border border-white bg-white/90 backdrop-blur-xl dark:border-white dark:bg-white/90" />
+  </div>
+
+  {/* Offset glass panel — subtle white in both themes */}
+  <div className="pointer-events-none absolute left-1/2 top-1/2 h-[450px] w-[450px] -translate-x-1/2 -translate-y-1/2 -rotate-3 rounded-[2.7rem] border border-white/80 bg-white/35 shadow-[0_18px_55px_rgba(37,99,235,0.10)] dark:border-white/80 dark:bg-white/35 dark:shadow-[0_12px_45px_rgba(0,0,0,0.22)] sm:h-[510px] sm:w-[510px]" />
+
+  {/* Small floating glass details */}
+  <div className="pointer-events-none absolute right-5 top-16 h-20 w-20 rotate-12 rounded-3xl border border-white/70 bg-white/35 shadow-lg backdrop-blur-md dark:border-white/15 dark:bg-white/[0.06]" />
+  <div className="pointer-events-none absolute bottom-14 left-5 h-16 w-16 -rotate-12 rounded-2xl border border-blue-300/40 bg-blue-200/20 shadow-lg backdrop-blur-md dark:border-white/15 dark:bg-white/[0.04]" />
+
+  {/* Doctor video — stays in the right-side hero area */}
+  <video
+    autoPlay
+    muted
+    loop
+    playsInline
+    preload="auto"
+    className="ml-90 relative z-10 h-[500px] w-[500px] max-w-full object-contain sm:h-[580px] sm:w-[580px] lg:h-[650px] lg:w-[650px]"
+  >
+    <source
+      src="/videos/hero-doctor-intro-final.webm"
+      type="video/webm"
+    />
+  </video>
+
+</div>
+  </div>
+</section>
+
+
+    
+      {/* ABOUT OUR CLINIC */}
+          {/* About */}
+      <section
+        id="about"
+        data-character-action="stop"
+        className="clinic-about-section scroll-mt-24 overflow-hidden bg-slate-50 py-20 dark:bg-slate-950 sm:py-28"
+      >
+        <div className="mx-auto max-w-7xl px-5 lg:px-8">
+          <div className="grid items-center gap-14 lg:grid-cols-2 lg:gap-20">
+
+            {/* Left: Clinic image */}
+            <div className="about-image-reveal relative mx-auto w-full max-w-xl">
+              <div className="absolute -left-5 -top-5 h-32 w-32 rounded-full bg-blue-200/60 blur-3xl dark:bg-blue-600/20" />
+
+              <div className="relative overflow-hidden rounded-[2rem] border border-white bg-white p-2 shadow-[0_30px_80px_rgba(30,64,175,0.14)] dark:border-slate-800 dark:bg-slate-900">
+                <div className="relative h-[350px] overflow-hidden rounded-[1.6rem] sm:h-[440px]">
+                  <img
+                    src="/images/blood-collection.jpg"
+                    alt="Blood collection service at the clinic"
+                    className="about-main-image h-full w-full object-cover"
+                  />
+
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
+
+                  <div className="absolute bottom-6 left-6 right-6">
+                    <Badge className="border border-white/20 bg-white/15 px-3 py-1.5 text-white backdrop-blur-md hover:bg-white/20">
+                      Patient-focused healthcare
+                    </Badge>
+
+                    <h3 className="mt-3 max-w-sm text-2xl font-bold leading-tight text-white sm:text-3xl">
+                      Care, comfort and attention at every step.
+                    </h3>
+                  </div>
+                </div>
+              </div>
+
+              {/* Floating information card */}
+              <Card className="about-floating-card absolute -bottom-8 -right-2 z-10 w-[230px] rounded-2xl border border-blue-100 bg-white/95 shadow-xl backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95 sm:-right-8 sm:w-[260px]">
+                <CardContent className="flex items-center gap-4 p-4">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300">
+                    <HeartPulse className="h-6 w-6" />
+                  </div>
+
+                  <div>
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">
+                      Your health matters
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      A patient-first approach
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <div className="absolute -bottom-12 -left-8 -z-0 h-32 w-32 rounded-full border-[18px] border-blue-100/70 dark:border-blue-950/60" />
+            </div>
+
+            {/* Right: About content */}
+            <div className="about-content-reveal relative z-10 pt-5 lg:pt-0">
+              <Badge
+                variant="outline"
+                className="rounded-full border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold tracking-[0.15em] text-blue-700 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-300"
+              >
+                ABOUT OUR CLINIC
+              </Badge>
+
+              <h2 className="mt-6 text-3xl font-extrabold leading-[1.2] tracking-tight text-slate-900 dark:text-white sm:text-4xl lg:text-[46px]">
+                Healthcare That Puts
+                <span className="block text-blue-600 dark:text-blue-400">
+                  You First.
+                </span>
+              </h2>
+
+              <p className="mt-6 text-base leading-8 text-slate-600 dark:text-slate-300">
+                At{" "}
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {clinic.name}
+                </span>
+                , we believe that every patient deserves attention, care and a
+                comfortable healthcare experience. Our focus is on making your
+                visit organized, convenient and patient-friendly.
+              </p>
+
+              <p className="mt-4 text-sm leading-7 text-slate-500 dark:text-slate-400">
+                From consultation to available clinic services, we aim to make
+                your healthcare journey simpler.
+              </p>
+
+              {/* Feature cards */}
+              <div className="mt-9 grid gap-4 sm:grid-cols-2">
+                <Card className="about-feature-card rounded-2xl border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/5 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-900">
+                  <CardContent className="flex items-start gap-3 p-5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300">
+                      <Stethoscope className="h-5 w-5" />
+                    </div>
+
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Professional Care
+                      </h3>
+                      <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                        Consultation with our clinic's medical professional.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="about-feature-card rounded-2xl border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/5 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-900">
+                  <CardContent className="flex items-start gap-3 p-5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cyan-50 text-cyan-600 dark:bg-cyan-950 dark:text-cyan-300">
+                      <Clock3 className="h-5 w-5" />
+                    </div>
+
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Organized Visits
+                      </h3>
+                      <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                        A smoother appointment and queue experience.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="about-feature-card rounded-2xl border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/5 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-900">
+                  <CardContent className="flex items-start gap-3 p-5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300">
+                      <ShieldCheck className="h-5 w-5" />
+                    </div>
+
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Patient First
+                      </h3>
+                      <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                        Your comfort and experience matter to us.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="about-feature-card rounded-2xl border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/5 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-900">
+                  <CardContent className="flex items-start gap-3 p-5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-950 dark:text-violet-300">
+                      <CheckCircle2 className="h-5 w-5" />
+                    </div>
+
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Easy Booking
+                      </h3>
+                      <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                        Request your appointment online with ease.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+              </div>
+            </div>
+          </div>
+      </section>
+
+    {/* Doctor */}
+
+{/* Doctor */}
+<section
+  id="doctor"
+  data-character-action="consult"
+  className="doctor-section relative scroll-mt-24 overflow-hidden bg-slate-50 py-24 transition-colors duration-500 dark:bg-slate-950"
+>
+  {/* Background decoration */}
+  <div className="pointer-events-none absolute -left-32 top-20 h-72 w-72 rounded-full bg-blue-400/10 blur-3xl dark:bg-blue-500/10" />
+  <div className="pointer-events-none absolute -bottom-32 right-0 h-96 w-96 rounded-full bg-cyan-400/10 blur-3xl dark:bg-cyan-500/10" />
+
+  <div className="relative mx-auto max-w-7xl px-5 lg:px-8">
+    {/* Heading */}
+    <div className="mx-auto max-w-2xl text-center">
+      <Badge
+        variant="outline"
+        className="rounded-full border-blue-200 bg-blue-50 px-4 py-1.5 text-blue-700 dark:border-blue-400/20 dark:bg-blue-500/10 dark:text-blue-300"
+      >
+        <HeartPulse className="mr-2 h-3.5 w-3.5" />
+        MEET YOUR DOCTOR
+      </Badge>
+
+      <h2 className="mt-6 text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl lg:text-5xl">
+        Your Health Deserves
+        <span className="block bg-gradient-to-r from-blue-600 to-cyan-500 bg-clip-text text-transparent">
+          Professional Care.
+        </span>
+      </h2>
+
+      <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-slate-600 dark:text-slate-400 sm:text-base">
+        Meet the medical professional dedicated to providing
+        thoughtful consultation and patient-focused care.
+      </p>
+    </div>
+
+    {/* Doctor profile card */}
+    <Card className="doctor-card group mx-auto mt-14 max-w-5xl overflow-hidden rounded-[2rem] border border-slate-200/80 bg-white/90 shadow-xl shadow-blue-950/5 backdrop-blur-xl transition-all duration-500 hover:-translate-y-1 hover:shadow-2xl hover:shadow-blue-900/10 dark:border-slate-800 dark:bg-slate-900/90 dark:shadow-black/20">
+      <CardContent className="grid gap-0 p-0 md:grid-cols-[0.9fr_1.1fr]">
+        {/* Doctor visual */}
+        <div className="doctor-visual relative flex min-h-[340px] items-center justify-center overflow-hidden bg-gradient-to-br from-blue-700 via-blue-600 to-cyan-500 p-10 md:min-h-[440px]">
+          <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full border border-white/15" />
+          <div className="absolute -bottom-24 -left-16 h-72 w-72 rounded-full border border-white/15" />
+
+          <div className="absolute left-8 top-8 rounded-2xl border border-white/20 bg-white/10 p-3 text-white/90 backdrop-blur-md">
+            <HeartPulse className="h-6 w-6" />
+          </div>
+
+          <div className="doctor-avatar relative z-10 flex h-44 w-44 items-center justify-center rounded-full border border-white/30 bg-white/15 shadow-2xl shadow-blue-950/20 backdrop-blur-xl sm:h-52 sm:w-52">
+            <div className="flex h-36 w-36 items-center justify-center rounded-full border border-white/30 bg-white/20 sm:h-44 sm:w-44">
+              <Stethoscope
+                className="h-20 w-20 text-white sm:h-24 sm:w-24"
+                strokeWidth={1.2}
+              />
+            </div>
+          </div>
+
+          {/* Floating badge */}
+          <div className="doctor-float absolute bottom-8 right-6 flex items-center gap-3 rounded-2xl border border-white/30 bg-white/95 px-4 py-3 shadow-xl dark:bg-slate-950/90">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+
+            <div>
+              <p className="text-xs font-bold text-slate-900 dark:text-white">
+                Patient Focused
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                Professional Care
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Doctor information */}
+        <div className="flex flex-col justify-center p-7 sm:p-10 lg:p-14">
+          <Badge className="w-fit rounded-full bg-blue-600/10 px-3 py-1 text-blue-700 hover:bg-blue-600/10 dark:bg-blue-500/15 dark:text-blue-300">
+            <Stethoscope className="mr-2 h-3.5 w-3.5" />
+            CONSULTING DOCTOR
+          </Badge>
+
+          <h3 className="mt-5 text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+            {clinic.doctorName || "Our Medical Professional"}
+          </h3>
+
+          <p className="mt-4 text-sm leading-7 text-slate-600 dark:text-slate-400">
+            Providing patient-focused consultation and professional
+            medical guidance. Our clinic is committed to making your
+            healthcare experience more accessible and convenient.
+          </p>
+
+          {/* Highlights */}
+          <div className="mt-8 grid gap-4 sm:grid-cols-2">
+            <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 transition-colors dark:border-slate-800 dark:bg-slate-800/50">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+                <HeartPulse className="h-5 w-5" />
+              </div>
+
+              <div>
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Patient Care
+                </p>
+                <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                  Focused on your healthcare needs.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 transition-colors dark:border-slate-800 dark:bg-slate-800/50">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300">
+                <Award className="h-5 w-5" />
+              </div>
+
+              <div>
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Medical Guidance
+                </p>
+                <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                  Professional consultation.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Services count */}
+          <div className="mt-7 flex items-center gap-3 border-t border-slate-200 pt-6 dark:border-slate-800">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600/10 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+              <CalendarCheck className="h-5 w-5" />
+            </div>
+
+            <div>
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                {services.length} Services Available
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Explore our clinic services.
+              </p>
+            </div>
+          </div>
+
+          {/* Booking button */}
+          <Button
+            type="button"
+            disabled={!queue.onlineEnabled}
+            onClick={() => setBookingOpen(true)}
+            className="mt-8 h-12 w-full rounded-xl bg-blue-600 font-semibold text-white shadow-lg shadow-blue-600/20 transition-all duration-300 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-blue-600/30 disabled:cursor-not-allowed disabled:opacity-50 sm:w-fit sm:px-7"
+          >
+            Book Consultation
+            <ArrowRight className="ml-2 h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
+          </Button>
+
+          {!queue.onlineEnabled && (
+            <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+              Online booking is currently unavailable.
+            </p>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  </div>
+</section>
+</main>
+  );
+}
+
