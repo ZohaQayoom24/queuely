@@ -1,3 +1,4 @@
+
 import "server-only";
 
 import pool from "@/lib/db";
@@ -67,6 +68,10 @@ export async function getPublicClinicBySlug(slug) {
     [clinicId],
   );
 
+  const slotDurationMinutes = Number(
+    clinic.avg_time_per_patient,
+  );
+
   return {
     clinic: {
       id: clinic.id,
@@ -79,7 +84,8 @@ export async function getPublicClinicBySlug(slug) {
     },
 
     queue: {
-      averageTime: Number(clinic.avg_time_per_patient),
+      averageTime: slotDurationMinutes,
+      slotDurationMinutes,
       onlineEnabled: Boolean(clinic.online_token_enabled),
       walkinEnabled: Boolean(clinic.walkin_token_enabled),
       isOpen: Boolean(clinic.is_open),

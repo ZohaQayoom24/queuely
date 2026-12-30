@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const PAGE_SIZE = 15;
+const EMPTY_APPOINTMENTS = [];
 
 const formatPKR = (amount) =>
   new Intl.NumberFormat("en-PK", {
@@ -56,6 +57,28 @@ function getDateRange(days) {
     fromDate: getLocalDate(start),
     toDate: getLocalDate(today),
   };
+}
+
+async function requestReports(fromDate, toDate, signal) {
+  const params = new URLSearchParams({ fromDate, toDate });
+
+  const response = await fetch(
+    `/api/clinic-owner/reports?${params.toString()}`,
+    {
+      method: "GET",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+      signal,
+    },
+  );
+
+  const result = await response.json();
+
+  if (!response.ok || !result.success) {
+    throw new Error(result.message || "Unable to load reports.");
+  }
+
+  return result.reports;
 }
 
 function StatCard({ label, value, detail, icon, accent }) {
@@ -117,22 +140,7 @@ export default function ReportsClient() {
     setError("");
 
     try {
-      const params = new URLSearchParams({ fromDate, toDate });
-      const response = await fetch(
-        `/api/clinic-owner/reports?${params.toString()}`,
-        {
-          method: "GET",
-          cache: "no-store",
-          headers: { Accept: "application/json" },
-        },
-      );
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || "Unable to load reports.");
-      }
-
-      setReports(result.reports);
+      setReports(await requestReports(fromDate, toDate));
     } catch (err) {
       setError(err.message || "Something went wrong.");
       setReports(null);
@@ -142,8 +150,27 @@ export default function ReportsClient() {
   }, [fromDate, toDate]);
 
   useEffect(() => {
-    loadReports();
-  }, [loadReports]);
+    const controller = new AbortController();
+
+    (async () => {
+      await Promise.resolve();
+      setLoading(true);
+      setError("");
+
+      try {
+        setReports(await requestReports(fromDate, toDate, controller.signal));
+      } catch (err) {
+        if (err.name !== "AbortError" && !controller.signal.aborted) {
+          setError(err.message || "Something went wrong.");
+          setReports(null);
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+
+    return () => controller.abort();
+  }, [fromDate, toDate]);
 
   function applyRange(days) {
     const range = getDateRange(days);
@@ -156,7 +183,7 @@ export default function ReportsClient() {
   const summary = reports?.summary;
   const dailyCollection = reports?.dailyCollection || [];
   const servicePerformance = reports?.servicePerformance || [];
-  const appointments = reports?.appointments || [];
+  const appointments = reports?.appointments ?? EMPTY_APPOINTMENTS;
 
   const filteredAppointments = useMemo(() => {
     const query = historySearch.trim().toLowerCase();
@@ -198,16 +225,6 @@ export default function ReportsClient() {
     safePage * PAGE_SIZE,
   );
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [
-    historySearch,
-    statusFilter,
-    bookingFilter,
-    paymentFilter,
-    fromDate,
-    toDate,
-  ]);
 
   const maxCollection = Math.max(
     ...dailyCollection.map((item) => Number(item.collection || 0)),
@@ -326,10 +343,11 @@ export default function ReportsClient() {
                 type="date"
                 value={fromDate}
                 max={toDate}
-                onChange={(event) => {
-                  setFromDate(event.target.value);
-                  setActiveRange("custom");
-                }}
+               onChange={(event) => {
+  setFromDate(event.target.value);
+  setActiveRange("custom");
+  setCurrentPage(1);
+}}
                 className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
               />
             </label>
@@ -341,9 +359,10 @@ export default function ReportsClient() {
                 min={fromDate}
                 max={getLocalDate()}
                 onChange={(event) => {
-                  setToDate(event.target.value);
-                  setActiveRange("custom");
-                }}
+  setToDate(event.target.value);
+  setActiveRange("custom");
+  setCurrentPage(1);
+}}
                 className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
               />
             </label>
@@ -537,7 +556,10 @@ export default function ReportsClient() {
                 <input
                   type="search"
                   value={historySearch}
-                  onChange={(event) => setHistorySearch(event.target.value)}
+                  onChange={(event) => {
+  setHistorySearch(event.target.value);
+  setCurrentPage(1);
+}}
                   placeholder="Search history..."
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
                 />
@@ -547,7 +569,10 @@ export default function ReportsClient() {
                 Appointment Status
                 <select
                   value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
+                  onChange={(event) => {
+  setStatusFilter(event.target.value);
+  setCurrentPage(1);
+}}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
                 >
                   <option value="all">All statuses</option>
@@ -568,7 +593,10 @@ export default function ReportsClient() {
                 Booking Source
                 <select
                   value={bookingFilter}
-                  onChange={(event) => setBookingFilter(event.target.value)}
+                  onChange={(event) => {
+  setBookingFilter(event.target.value);
+  setCurrentPage(1);
+}}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
                 >
                   <option value="all">All bookings</option>
@@ -581,7 +609,10 @@ export default function ReportsClient() {
                 Payment Status
                 <select
                   value={paymentFilter}
-                  onChange={(event) => setPaymentFilter(event.target.value)}
+                  onChange={(event) => {
+  setPaymentFilter(event.target.value);
+  setCurrentPage(1);
+}}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
                 >
                   <option value="all">All payments</option>
@@ -710,9 +741,7 @@ export default function ReportsClient() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        setCurrentPage((page) => Math.max(1, page - 1))
-                      }
+                     onClick={() => setCurrentPage(Math.max(1, safePage - 1))}
                       disabled={safePage === 1}
                       className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                     >

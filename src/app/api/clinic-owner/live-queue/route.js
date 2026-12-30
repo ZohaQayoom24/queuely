@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { AuthorizationError } from "@/lib/authorization";
-import { requireClinicAccess } from "@/lib/tenant";
+import { AuthorizationError, requireClinicModuleAccess } from "@/lib/authorization";
 import { readJsonBody, RequestBodyError } from "@/lib/request-body";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/client-ip";
@@ -53,7 +52,7 @@ function handleKnownError(error) {
 // GET: Fetch today's live queue.
 export async function GET() {
   try {
-    const access = await requireClinicAccess();
+    const access = await requireClinicModuleAccess("live_queue");
 
     const queue = await getLiveQueue({
       clinicId: access.clinicId,
@@ -100,7 +99,7 @@ export async function POST(request) {
       );
     }
 
-    const access = await requireClinicAccess();
+    const access = await requireClinicModuleAccess("live_queue");
 
     const contentType = request.headers.get("content-type") || "";
 

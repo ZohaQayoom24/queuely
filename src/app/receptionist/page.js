@@ -312,10 +312,10 @@ export default async function ReceptionistDashboard() {
             <div className="flex items-center justify-between gap-3">
               <div>
                 <span className="text-[10px] font-bold tracking-[0.2em] text-blue-600">
-                  TODAY'S ACTIVITY
+                  TODAY&apos;S ACTIVITY
                 </span>
                 <h3 className="mt-2 text-xl font-bold text-[#172b4d]">
-                  Today's Tokens
+                  Today&apos;s Tokens
                 </h3>
               </div>
 

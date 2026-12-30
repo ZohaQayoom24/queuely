@@ -41,19 +41,22 @@ export async function GET() {
       );
     }
 
-    return NextResponse.json({
-      success: true,
-      data:
-        users.length === 1
-          ? {
-              id: users[0].id,
-              name: users[0].name,
-              email: users[0].email,
-              isActive: Boolean(users[0].is_active),
-              createdAt: users[0].created_at,
-            }
-          : null,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        data:
+          users.length === 1
+            ? {
+                id: users[0].id,
+                name: users[0].name,
+                email: users[0].email,
+                isActive: Boolean(users[0].is_active),
+                createdAt: users[0].created_at,
+              }
+            : null,
+      },
+      { headers: { "Cache-Control": "no-store, max-age=0" } },
+    );
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return errorResponse(error.message, error.status);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import Image from "next/image";
 import PublicClinicHeader from "./PublicClinicHeader";
 import {
   Card,
@@ -23,9 +24,6 @@ MapPin,
 Phone,
 } from "lucide-react";
 
-
-
-
 function getLocalDate() {
   const date = new Date();
   const year = date.getFullYear();
@@ -35,42 +33,7 @@ function getLocalDate() {
   return `${year}-${month}-${day}`;
 }
 
-function Character({ action }) {
-  return (
-    <div className={`clinic-character action-${action}`} aria-hidden="true">
-      <div className="character-shadow" />
-      <div className="character-body">
-        <div className="character-head">
-          <div className="character-hair" />
-          <div className="character-face">
-            <span className="character-eye left" />
-            <span className="character-eye right" />
-            <span className="character-smile" />
-            <span className="character-cheek left" />
-            <span className="character-cheek right" />
-          </div>
-        </div>
-        <div className="character-neck" />
-        <div className="character-coat">
-          <div className="character-shirt" />
-          <div className="character-pocket" />
-          <div className="character-button one" />
-          <div className="character-button two" />
-        </div>
-        <div className="character-arm left-arm" />
-        <div className="character-arm right-arm" />
-        <div className="character-leg left-leg" />
-        <div className="character-leg right-leg" />
-        <div className="character-stethoscope" />
-      </div>
-    </div>
-  );
-}
-
-
-
-
-function BookingModal({ clinic, onClose }) {
+function BookingModal({ clinic, onClose, onOpenTracking }) {
   const [form, setForm] = useState({
     patientName: "",
     patientPhone: "",
@@ -82,6 +45,7 @@ function BookingModal({ clinic, onClose }) {
 
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
+  const [trackingCopyStatus, setTrackingCopyStatus] = useState("idle");
 
   const services = clinic.services || [];
 
@@ -116,9 +80,20 @@ function BookingModal({ clinic, onClose }) {
 
       const data = await response.json();
 
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || "Unable to book your appointment.");
-      }
+
+if (!response.ok || !data.success) {
+  if (data.code === "TIME_CONFLICT") {
+    setResult({
+      success: false,
+      message: data.message,
+      suggestedTime: data.suggestedTime || null,
+    });
+    return;
+  }
+
+  throw new Error(data.message || "Unable to book your appointment.");
+}
+
 
       setResult({
         success: true,
@@ -133,6 +108,24 @@ function BookingModal({ clinic, onClose }) {
       });
     } finally {
       setLoading(false);
+    }
+  }
+
+    async function handleCopyTrackingCode() {
+    const code = result?.appointment?.publicTokenId;
+
+    if (!code) return;
+
+    try {
+      await navigator.clipboard.writeText(code);
+
+      setTrackingCopyStatus("copied");
+
+      window.setTimeout(() => {
+        setTrackingCopyStatus("idle");
+      }, 2000);
+    } catch {
+      setTrackingCopyStatus("failed");
     }
   }
 
@@ -221,17 +214,41 @@ function BookingModal({ clinic, onClose }) {
 
               <div className="mt-5 text-center">
                 <span className="inline-flex rounded-full border border-emerald-400/30 bg-emerald-400/10 px-4 py-1.5 text-[10px] font-bold tracking-[0.18em] text-emerald-600 dark:text-emerald-400">
-                  APPOINTMENT CONFIRMED
+                  BOOKING REQUEST RECEIVED
                 </span>
 
                 <h3 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                  Your Booking Is Confirmed!
+                  Your Booking Is Reserved!
                 </h3>
 
                 <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500 dark:text-slate-300">
                   {result.message}
                 </p>
               </div>
+
+
+{result?.suggestedTime && (
+  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-400/20 dark:bg-amber-500/10">
+    <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+      Suggested available time: {result.suggestedTime}
+    </p>
+
+    <button
+      type="button"
+      onClick={() => {
+        setForm((previous) => ({
+          ...previous,
+          consultationTime: result.suggestedTime,
+        }));
+        setResult(null);
+      }}
+      className="mt-3 w-full rounded-lg bg-blue-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-blue-700"
+    >
+      Use Suggested Time
+    </button>
+  </div>
+)}
+
 
               {/* Appointment details */}
               {result.appointment && (
@@ -277,10 +294,42 @@ function BookingModal({ clinic, onClose }) {
                 </div>
               )}
 
+              {result.appointment?.publicTokenId && (
+                <div className="mt-5 rounded-2xl border border-blue-200/60 bg-blue-50/60 p-4 dark:border-blue-300/15 dark:bg-blue-500/[0.07]">
+                  <p className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-cyan-300">
+                    Your Private Tracking Code
+                  </p>
+                  <p className="mt-2 break-all rounded-lg bg-white/80 p-3 font-mono text-xs leading-6 text-slate-700 dark:bg-slate-950/40 dark:text-slate-200">
+                    {result.appointment.publicTokenId}
+                  </p>
+                  <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                    Save this code. You will need it to securely check your token status. Do not share it publicly.
+                  </p>
+                  <button
+  type="button"
+  onClick={handleCopyTrackingCode}
+  className={`mt-3 w-full rounded-xl border px-4 py-3 text-xs font-bold transition ${
+    trackingCopyStatus === "copied"
+      ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300"
+      : trackingCopyStatus === "failed"
+        ? "border-red-300 bg-red-50 text-red-700 dark:border-red-400/30 dark:bg-red-400/10 dark:text-red-300"
+        : "border-blue-200 bg-white text-blue-700 hover:bg-blue-50 dark:border-white/10 dark:bg-white/[0.06] dark:text-cyan-200 dark:hover:bg-white/10"
+  }`}
+>
+  {trackingCopyStatus === "copied"
+    ? "✓ Copied!"
+    : trackingCopyStatus === "failed"
+      ? "Copy Failed — Try Again"
+      : "Copy Tracking Code"}
+</button>
+
+                </div>
+              )}
+
               {/* Reception instructions */}
               <div className="mt-5 rounded-2xl border border-cyan-200/50 bg-cyan-50/45 p-4 backdrop-blur-xl dark:border-cyan-300/10 dark:bg-cyan-400/[0.05]">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-cyan-400/10 dark:text-cyan-300">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-slate-700 dark:bg-cyan-400/10 dark:text-cyan-300">
                     ℹ
                   </span>
                   <p className="text-sm font-bold text-blue-900 dark:text-cyan-200">
@@ -288,7 +337,7 @@ function BookingModal({ clinic, onClose }) {
                   </p>
                 </div>
 
-                <ul className="mt-3 space-y-2.5 pl-5 text-xs leading-6 text-blue-800/90 dark:text-slate-300">
+                <ul className="mt-3 space-y-2.5 pl-5 text-xs leading-6 text-slate-400 dark:text-slate-300 text-3xl">
                   <li>
                     Your appointment booking is confirmed.
                   </li>
@@ -484,9 +533,8 @@ function BookingModal({ clinic, onClose }) {
 }
 
 
-function TrackingModal({ clinic, onClose }) {
-  const [token, setToken] = useState("");
-  const [last4, setLast4] = useState("");
+function TrackingModal({ clinic, onClose, initialCode = "" }) {
+  const [trackingCode, setTrackingCode] = useState(initialCode);
   const [tracking, setTracking] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -513,8 +561,9 @@ function TrackingModal({ clinic, onClose }) {
     setTracking(null);
     closeStream();
 
-    if (!token.trim() || !/^\d{4}$/.test(last4)) {
-      setError("Enter your token number and the last 4 digits of your phone.");
+    const normalizedCode = trackingCode.trim().toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(normalizedCode)) {
+      setError("Enter the 64-character tracking code provided with your booking.");
       return;
     }
 
@@ -523,8 +572,7 @@ function TrackingModal({ clinic, onClose }) {
     try {
       const query = new URLSearchParams({
         clinic: clinic.slug,
-        token: token.trim(),
-        last4,
+        code: normalizedCode,
       });
 
       const response = await fetch(
@@ -574,14 +622,26 @@ function TrackingModal({ clinic, onClose }) {
   const patient = tracking?.patientToken;
   const current = tracking?.currentToken;
 
-  const statusLabels = {
-    waiting: "Waiting in queue",
-    called: "Your token has been called",
-    in_service: "Consultation in progress",
-    completed: "Consultation completed",
-    skipped: "Token skipped",
-    cancelled: "Token cancelled",
-  };
+  function formatPreferredTime(value) {
+  if (!value) return "Not available";
+
+  const [hours, minutes] = String(value).slice(0, 5).split(":").map(Number);
+  const period = hours >= 12 ? "PM" : "AM";
+  const formattedHour = hours % 12 || 12;
+
+  return `${formattedHour}:${String(minutes).padStart(2, "0")} ${period}`;
+}
+
+ const statusLabels = {
+  pending_confirmation: "Appointment reserved — awaiting arrival",
+  waiting: "Checked in — waiting in queue",
+  called: "Your token has been called",
+  in_service: "Consultation in progress",
+  completed: "Consultation completed",
+  skipped: "Token skipped",
+  no_show: "Marked as no-show",
+  cancelled: "Token cancelled",
+};
 
   const inputClass =
     "w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-4 py-3.5 text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10 dark:border-white/10 dark:bg-slate-800/80 dark:text-white dark:focus:bg-slate-800";
@@ -641,45 +701,28 @@ function TrackingModal({ clinic, onClose }) {
             <form onSubmit={handleTrack} className="space-y-5">
               <div className="rounded-2xl border border-blue-200/60 bg-blue-50/50 p-4 dark:border-blue-400/15 dark:bg-blue-500/[0.07]">
                 <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">
-                  Enter your token number and the last four digits of your
-                  registered phone number to view your queue status.
+                  Enter the private tracking code shown on your appointment receipt.
+                  It securely identifies your token without asking for personal details.
                 </p>
               </div>
 
               <div>
                 <label className="mb-2 block text-[13px] font-semibold text-slate-700 dark:text-slate-300">
-                  Token Number
+                  Private Tracking Code
                 </label>
                 <input
                   type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]+"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={64}
+                  minLength={64}
                   required
-                  value={token}
+                  value={trackingCode}
                   onChange={(event) =>
-                    setToken(event.target.value.replace(/\D/g, ""))
+                    setTrackingCode(event.target.value.replace(/[^a-fA-F0-9]/g, "").slice(0, 64))
                   }
-                  placeholder="Enter your token number"
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-[13px] font-semibold text-slate-700 dark:text-slate-300">
-                  Last 4 Digits of Registered Phone
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={4}
-                  minLength={4}
-                  required
-                  value={last4}
-                  onChange={(event) =>
-                    setLast4(event.target.value.replace(/\D/g, "").slice(0, 4))
-                  }
-                  placeholder="e.g. 1234"
-                  className={inputClass}
+                  placeholder="Paste your 64-character tracking code"
+                  className={`${inputClass} font-mono tracking-wide`}
                 />
               </div>
 
@@ -745,53 +788,81 @@ function TrackingModal({ clinic, onClose }) {
                   </span>
                 </div>
               </div>
-
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-2xl border border-slate-200/80 bg-white/60 p-5 dark:border-white/10 dark:bg-white/[0.05]">
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Patients Ahead
-                  </p>
-                  <strong className="mt-2 block text-3xl font-extrabold text-slate-900 dark:text-white">
-                    {patient.status === "waiting" ? patient.patientsAhead : "—"}
-                  </strong>
-                </div>
+  <div className="rounded-2xl border border-slate-200/80 bg-white/60 p-4 dark:border-white/10 dark:bg-white/[0.05]">
+    <p className="text-xs text-slate-500 dark:text-slate-400">
+      Preferred Date
+    </p>
+    <strong className="mt-2 block text-sm font-bold text-slate-900 dark:text-white">
+      {patient.consultationDate || "Not available"}
+    </strong>
+  </div>
 
-                <div className="rounded-2xl border border-slate-200/80 bg-white/60 p-5 dark:border-white/10 dark:bg-white/[0.05]">
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Estimated Wait
-                  </p>
-                  <strong className="mt-2 block text-3xl font-extrabold text-slate-900 dark:text-white">
-                    {patient.status === "waiting"
-                      ? `${patient.estimatedWaitMinutes} min`
-                      : patient.status === "completed"
-                        ? "Done"
-                        : "Now"}
-                  </strong>
-                </div>
-              </div>
+  <div className="rounded-2xl border border-slate-200/80 bg-white/60 p-4 dark:border-white/10 dark:bg-white/[0.05]">
+    <p className="text-xs text-slate-500 dark:text-slate-400">
+      Preferred Appointment
+    </p>
+    <strong className="mt-2 block text-sm font-bold text-slate-900 dark:text-white">
+      {formatPreferredTime(patient.consultationTime)}
+    </strong>
+  </div>
+</div>
 
-              <div className="rounded-2xl border border-slate-200/80 bg-white/50 p-5 dark:border-white/10 dark:bg-white/[0.04]">
-                <h3 className="mb-4 text-sm font-bold text-slate-900 dark:text-white">
-                  Current Queue
-                </h3>
+  <div className="grid grid-cols-2 gap-3">
+  <div className="rounded-2xl border border-slate-200/80 bg-white/60 p-5 dark:border-white/10 dark:bg-white/[0.05]">
+    <p className="text-xs text-slate-500 dark:text-slate-400">
+      Patients Ahead
+    </p>
 
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-blue-50/80 p-4 dark:bg-blue-500/10">
-                  <div>
-                    <p className="text-[10px] font-bold tracking-wider text-blue-600 dark:text-cyan-300">
-                      NOW SERVING
-                    </p>
-                    <strong className="mt-1 block text-2xl text-slate-900 dark:text-white">
-                      {current ? `#${current.tokenNumber}` : "—"}
-                    </strong>
-                  </div>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    {current
-                      ? current.status === "in_service"
-                        ? "In consultation"
-                        : "Token called"
-                      : "No active token"}
-                  </span>
-                </div>
+    <strong className="mt-2 block text-3xl font-extrabold text-slate-900 dark:text-white">
+      {["waiting", "pending_confirmation"].includes(patient.status)
+        ? patient.patientsAhead ?? 0
+        : "—"}
+    </strong>
+  </div>
+
+  <div className="rounded-2xl border border-slate-200/80 bg-white/60 p-5 dark:border-white/10 dark:bg-white/[0.05]">
+    <p className="text-xs text-slate-500 dark:text-slate-400">
+      Estimated Wait
+    </p>
+
+    <strong className="mt-2 block text-3xl font-extrabold text-slate-900 dark:text-white">
+      {["waiting", "pending_confirmation"].includes(patient.status)
+        ? `${patient.estimatedWaitMinutes ?? 0} min`
+        : patient.status === "completed"
+          ? "Done"
+          : "—"}
+    </strong>
+  </div>
+</div>
+
+<div className="rounded-2xl border border-slate-200/80 bg-white/50 p-5 dark:border-white/10 dark:bg-white/[0.04]">
+  <h3 className="mb-4 text-sm font-bold text-slate-900 dark:text-white">
+    Current Queue
+  </h3>
+
+  <div className="flex items-center justify-between gap-3 rounded-xl bg-blue-50/80 p-4 dark:bg-blue-500/10">
+    <div>
+      <p className="text-[10px] font-bold tracking-wider text-blue-600 dark:text-cyan-300">
+        NOW SERVING
+      </p>
+
+      <strong className="mt-1 block text-2xl text-slate-900 dark:text-white">
+        {current?.tokenNumber != null
+          ? `#${current.tokenNumber}`
+          : "No active token"}
+      </strong>
+    </div>
+
+    <span className="text-xs text-slate-500 dark:text-slate-400">
+      {current
+        ? current.status === "in_service"
+          ? "In consultation"
+          : "Token called"
+        : "Waiting for next token"}
+    </span>
+  </div>
+
 
                 <div className="mt-5 grid grid-cols-2 gap-4">
                   <div>
@@ -814,19 +885,45 @@ function TrackingModal({ clinic, onClose }) {
                     <p className="mb-2 text-xs font-bold text-slate-700 dark:text-slate-300">
                       Upcoming
                     </p>
-                    {tracking.upcomingTokens?.length ? (
-                      tracking.upcomingTokens.map((item) => (
-                        <div key={item.tokenNumber} className="mb-2 flex justify-between rounded-lg bg-slate-100 px-3 py-2 text-xs dark:bg-white/[0.06]">
-                          <strong>#{item.tokenNumber}</strong>
-                          <span className="text-slate-500">Waiting</span>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-xs text-slate-400">No upcoming tokens.</p>
-                    )}
+                 
+{tracking.upcomingTokens?.length ? (
+  tracking.upcomingTokens.map((item) => (
+    <div
+      key={item.tokenNumber}
+      className="mb-2 flex justify-between rounded-lg bg-slate-100 px-3 py-2 text-xs dark:bg-white/[0.06]"
+    >
+      <strong>#{item.tokenNumber}</strong>
+      <span className="text-slate-500">
+        {item.status === "pending_confirmation"
+          ? "Reserved"
+          : "Waiting"}
+      </span>
+    </div>
+  ))
+) : (
+  <p className="text-xs text-slate-400">
+    No upcoming tokens.
+  </p>
+)}
                   </div>
                 </div>
               </div>
+
+             {patient.status === "pending_confirmation" && (
+  <p className="rounded-xl border border-amber-300/40 bg-amber-50 p-3 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+    Your appointment is reserved in the clinic schedule. You are not
+    checked in yet, so you are not counted among physically waiting
+    patients. Please visit reception for arrival verification and
+    consultation-fee collection.
+  </p>
+)}
+            
+
+              {patient.status === "no_show" && (
+                <p className="rounded-xl border border-amber-300/40 bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                  Reception has marked this token as no-show. Please contact the clinic for assistance.
+                </p>
+              )}
 
               {tracking.queue?.isPaused && (
                 <p className="rounded-xl border border-amber-300/40 bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
@@ -841,21 +938,25 @@ function TrackingModal({ clinic, onClose }) {
               )}
 
               <div className="flex flex-wrap justify-between gap-3 border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
-                <span>
-                  Average consultation: {tracking.queue?.averageTime ?? "—"} min
-                </span>
-                <span>
-                  {tracking.queue?.waitingCount ?? "—"} patients waiting
-                </span>
-              </div>
+  <span>
+    Average consultation: {tracking.queue?.averageTime ?? "—"} min
+  </span>
+
+  <span>
+    {tracking.queue?.waitingCount ?? 0} physically waiting
+  </span>
+
+  <span>
+    {tracking.queue?.reservedCount ?? 0} reserved
+  </span>
+</div>
 
               <button
                 type="button"
                 onClick={() => {
                   closeStream();
                   setTracking(null);
-                  setToken("");
-                  setLast4("");
+                  setTrackingCode("");
                   setError("");
                 }}
                 className="w-full rounded-xl border border-blue-200 bg-blue-50/70 px-5 py-3.5 text-sm font-bold text-blue-700 transition hover:bg-blue-100 dark:border-white/10 dark:bg-white/[0.05] dark:text-cyan-200 dark:hover:bg-white/10"
@@ -876,8 +977,8 @@ function TrackingModal({ clinic, onClose }) {
 export default function PublicClinicPage({ clinic }) {
   const [bookingOpen, setBookingOpen] = useState(false);
   const [trackingOpen, setTrackingOpen] = useState(false);
+  const [trackingInitialCode, setTrackingInitialCode] = useState("");
   const [activeAction, setActiveAction] = useState("walk");
-  const [skipAnimation, setSkipAnimation] = useState(false);
 
   const services = clinic.services || [];
   const queue = clinic.queue || {};
@@ -904,24 +1005,6 @@ export default function PublicClinicPage({ clinic }) {
 
     return () => observer.disconnect();
   }, []);
-
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-    if (media.matches) {
-      setSkipAnimation(true);
-    }
-
-    const handleChange = (event) => {
-      if (event.matches) setSkipAnimation(true);
-    };
-
-    media.addEventListener("change", handleChange);
-
-    return () => media.removeEventListener("change", handleChange);
-  }, []);
-
- 
 
   return (
     <main className="min-h-screen overflow-x-clip bg-[#f7faff] text-slate-800 dark:bg-[#080D1B] dark:text-slate-100">
@@ -1101,10 +1184,13 @@ export default function PublicClinicPage({ clinic }) {
 
               <div className="relative overflow-hidden rounded-[2rem] border border-white bg-white p-2 shadow-[0_30px_80px_rgba(30,64,175,0.14)] dark:border-slate-800 dark:bg-slate-900">
                 <div className="relative h-[350px] overflow-hidden rounded-[1.6rem] sm:h-[440px]">
-                  <img
+                  <Image
                     src="/images/blood-collection.jpg"
                     alt="Blood collection service at the clinic"
-                    className="about-main-image h-full w-full object-cover"
+                    fill
+                    sizes="(max-width: 1024px) 100vw, 576px"
+                    loading="eager"
+                    className="object-cover"
                   />
 
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
@@ -1186,7 +1272,7 @@ export default function PublicClinicPage({ clinic }) {
                         Professional Care
                       </h3>
                       <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
-                        Consultation with our clinic's medical professional.
+                        Consultation with our clinic&apos;s medical professional.
                       </p>
                     </div>
                   </CardContent>
@@ -1511,12 +1597,12 @@ export default function PublicClinicPage({ clinic }) {
               </Badge>
 
               <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
-                We're Here to Help
+                We&apos;re Here to Help
               </h2>
 
               <p className="mt-4 text-base leading-7 text-slate-600 dark:text-slate-300">
                 Have a question or need assistance? Contact our clinic and
-                we'll be happy to help.
+                we&apos;ll be happy to help.
               </p>
             </div>
 
@@ -1616,14 +1702,24 @@ export default function PublicClinicPage({ clinic }) {
   <BookingModal
     clinic={clinic}
     onClose={() => setBookingOpen(false)}
+    onOpenTracking={(code) => {
+      setBookingOpen(false);
+      setTrackingInitialCode(code);
+      setTrackingOpen(true);
+    }}
   />
 )}
 
 {/* Tracking Modal */}
 {trackingOpen && (
   <TrackingModal
+    key={trackingInitialCode}
     clinic={clinic}
-    onClose={() => setTrackingOpen(false)}
+    initialCode={trackingInitialCode}
+    onClose={() => {
+      setTrackingOpen(false);
+      setTrackingInitialCode("");
+    }}
   />
 )}
 

@@ -3,7 +3,7 @@ import "server-only";
 import pool from "@/lib/db";
 import { generateSessionToken, hashSessionToken } from "@/lib/session";
 
-const SESSION_DURATION_HOURS = 8;
+const SESSION_DURATION_HOURS = 168;
 
 export async function createSession(userId) {
   const token = generateSessionToken();

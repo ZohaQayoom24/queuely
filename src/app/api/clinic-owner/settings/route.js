@@ -211,38 +211,41 @@ export async function GET() {
       "Sunday",
     ];
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        clinic: {
-          clinicName: clinic.clinic_name,
-          doctorName: clinic.doctor_name,
-          phone: clinic.phone,
-          email: clinic.email || "",
-          address: clinic.address || "",
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          clinic: {
+            clinicName: clinic.clinic_name,
+            doctorName: clinic.doctor_name,
+            phone: clinic.phone,
+            email: clinic.email || "",
+            address: clinic.address || "",
+          },
+          queue: {
+            avgTime: clinic.avg_time_per_patient,
+            dailyLimit: clinic.daily_online_limit,
+            onlineEnabled: Boolean(clinic.online_token_enabled),
+            walkinEnabled: Boolean(clinic.walkin_token_enabled),
+            isOpen: Boolean(clinic.is_open),
+            queuePaused: Boolean(clinic.queue_paused),
+            delayMinutes: clinic.delay_minutes,
+            timezone: clinic.timezone,
+          },
+          branding: Boolean(clinic.show_queuely_branding),
+          hours: defaultDays.map((day, index) => ({
+            day,
+            ...(hoursByDay.get(index + 1) || {
+              dayNumber: index + 1,
+              enabled: false,
+              open: "",
+              close: "",
+            }),
+          })),
         },
-        queue: {
-          avgTime: clinic.avg_time_per_patient,
-          dailyLimit: clinic.daily_online_limit,
-          onlineEnabled: Boolean(clinic.online_token_enabled),
-          walkinEnabled: Boolean(clinic.walkin_token_enabled),
-          isOpen: Boolean(clinic.is_open),
-          queuePaused: Boolean(clinic.queue_paused),
-          delayMinutes: clinic.delay_minutes,
-          timezone: clinic.timezone,
-        },
-        branding: Boolean(clinic.show_queuely_branding),
-        hours: defaultDays.map((day, index) => ({
-          day,
-          ...(hoursByDay.get(index + 1) || {
-            dayNumber: index + 1,
-            enabled: false,
-            open: "",
-            close: "",
-          }),
-        })),
       },
-    });
+      { headers: { "Cache-Control": "no-store, max-age=0" } },
+    );
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return jsonError(error.message, error.status);

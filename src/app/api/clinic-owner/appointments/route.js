@@ -1,7 +1,10 @@
+
 import { NextResponse } from "next/server";
 
-import { requireClinicAccess } from "@/lib/tenant";
-import { AuthorizationError } from "@/lib/authorization";
+import {
+  requireClinicModuleAccess,
+  AuthorizationError,
+} from "@/lib/authorization";
 import { readJsonBody, RequestBodyError } from "@/lib/request-body";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/client-ip";
@@ -29,7 +32,7 @@ function errorResponse(error) {
     );
   }
 
-  console.error("Appointments API error:", error.message);
+  console.error("Appointments API error:", error);
 
   return NextResponse.json(
     { success: false, message: "Unable to process appointment request." },
@@ -39,7 +42,7 @@ function errorResponse(error) {
 
 export async function GET(request) {
   try {
-    const access = await requireClinicAccess();
+    const access = await requireClinicModuleAccess("appointments");
     const params = new URL(request.url).searchParams;
 
     const date = params.get("date") || null;
@@ -61,6 +64,7 @@ export async function GET(request) {
       "no_show",
       "skipped",
       "cancelled",
+      "pending_confirmation",
     ];
 
     if (status && !allowedStatuses.includes(status)) {
@@ -78,7 +82,10 @@ export async function GET(request) {
       search,
     });
 
-    return NextResponse.json({ success: true, appointments });
+    return NextResponse.json(
+      { success: true, appointments },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     return errorResponse(error);
   }
@@ -93,7 +100,7 @@ export async function POST(request) {
       );
     }
 
-    const access = await requireClinicAccess();
+    const access = await requireClinicModuleAccess("appointments");
 
     const contentType = request.headers.get("content-type") || "";
 
@@ -129,7 +136,10 @@ export async function POST(request) {
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { success: false, message: "Too many requests. Try again later." },
-        { status: 429, headers: { "Retry-After": "900" } },
+        {
+          status: 429,
+          headers: { "Retry-After": "900" },
+        },
       );
     }
 

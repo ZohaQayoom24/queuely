@@ -308,7 +308,7 @@ export default function CreateClinicPage() {
                 Clinic Information
               </h2>
               <p className="mt-1 text-xs text-slate-400">
-                Enter the clinic's basic registration details.
+               Enter the clinic&apos;s basic registration details.
               </p>
             </div>
           </div>

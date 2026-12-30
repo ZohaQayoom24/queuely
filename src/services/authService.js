@@ -5,7 +5,7 @@ import { verifyPassword } from "@/lib/password";
 import { ROLES } from "@/constants/roles";
 
 const MAX_LOGIN_ATTEMPTS = 5;
-const LOCK_DURATION_MINUTES = 15;
+const LOCK_DURATION_MINUTES = 1440;
 
 const INVALID_CREDENTIALS = {
   success: false,

@@ -2,6 +2,27 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+async function fetchReceptionistAccount(signal) {
+  const response = await fetch("/api/receptionist-shift-code", {
+    method: "GET",
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+    signal,
+  });
+
+  const result = await response.json();
+
+  if (!response.ok || !result.success) {
+    throw new Error(result.message || "Unable to load Receptionist account.");
+  }
+
+  return {
+    account: result.receptionist || null,
+    email: result.receptionist?.email || "",
+    shiftStatus: result.shiftCode || null,
+  };
+}
+
 export default function ReceptionistAccountSection() {
   const [account, setAccount] = useState(null);
   const [shiftStatus, setShiftStatus] = useState(null);
@@ -20,21 +41,10 @@ const loadAccount = useCallback(async () => {
   setError("");
 
   try {
-    const response = await fetch("/api/receptionist-shift-code", {
-      method: "GET",
-      cache: "no-store",
-      headers: { Accept: "application/json" },
-    });
-
-    const result = await response.json();
-
-    if (!response.ok || !result.success) {
-      throw new Error(result.message || "Unable to load Receptionist account.");
-    }
-
-    setAccount(result.receptionist || null);
-    setEmail(result.receptionist?.email || "");
-    setShiftStatus(result.shiftCode || null);
+    const data = await fetchReceptionistAccount();
+    setAccount(data.account);
+    setEmail(data.email);
+    setShiftStatus(data.shiftStatus);
   } catch (err) {
     setError(err.message || "Unable to load Receptionist details.");
   } finally {
@@ -42,10 +52,33 @@ const loadAccount = useCallback(async () => {
   }
 }, []);
 
-
   useEffect(() => {
-    loadAccount();
-  }, [loadAccount]);
+    const controller = new AbortController();
+
+    (async () => {
+      await Promise.resolve();
+      setLoading(true);
+      setError("");
+
+      try {
+        const data = await fetchReceptionistAccount(controller.signal);
+
+        if (!controller.signal.aborted) {
+          setAccount(data.account);
+          setEmail(data.email);
+          setShiftStatus(data.shiftStatus);
+        }
+      } catch (err) {
+        if (err.name !== "AbortError" && !controller.signal.aborted) {
+          setError(err.message || "Unable to load Receptionist details.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+
+    return () => controller.abort();
+  }, []);
 
   async function saveEmail(event) {
     event.preventDefault();
@@ -170,7 +203,7 @@ const loadAccount = useCallback(async () => {
           Receptionist Account
         </h2>
         <p className="mt-1 text-sm leading-6 text-slate-500">
-          Manage your clinic's shared Receptionist login and shift access code.
+          Manage your clinic&apos;s shared Receptionist login and shift access code.
         </p>
       </div>
 

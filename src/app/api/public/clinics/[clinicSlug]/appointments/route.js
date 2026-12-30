@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 
 import { readJsonBody, RequestBodyError } from "@/lib/request-body";
@@ -9,6 +10,9 @@ import { createOnlineAppointment } from "@/services/appointmentService";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const RATE_LIMIT = 30;
+const RATE_WINDOW_SECONDS = 900;
 
 function verifySameOrigin(request) {
   const origin = request.headers.get("origin");
@@ -53,23 +57,40 @@ export async function POST(request, { params }) {
       );
     }
 
+    const { clinicSlug } = await params;
+
+    if (
+      typeof clinicSlug !== "string" ||
+      !clinicSlug.trim() ||
+      clinicSlug.length > 150
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Clinic not found." },
+        { status: 404 },
+      );
+    }
+
     const ipAddress = getClientIp(request);
 
     const rateLimit = await checkRateLimit({
-      identifier: `public-appointment:${ipAddress}`,
-      limit: 5,
-      windowSeconds: 900,
+      identifier: `public-appointment:${clinicSlug}:${ipAddress}`,
+      limit: RATE_LIMIT,
+      windowSeconds: RATE_WINDOW_SECONDS,
     });
 
     if (!rateLimit.allowed) {
       return NextResponse.json(
         {
           success: false,
-          message: "Too many booking attempts. Please try again later.",
+          message:
+            "Too many booking attempts. Please try again after 15 minutes.",
         },
         {
           status: 429,
-          headers: { "Retry-After": "900" },
+          headers: {
+            "Retry-After": String(RATE_WINDOW_SECONDS),
+            "Cache-Control": "no-store",
+          },
         },
       );
     }
@@ -86,19 +107,6 @@ export async function POST(request, { params }) {
           errors: validation.error.flatten().fieldErrors,
         },
         { status: 400 },
-      );
-    }
-
-    const { clinicSlug } = await params;
-
-    if (
-      typeof clinicSlug !== "string" ||
-      !clinicSlug.trim() ||
-      clinicSlug.length > 150
-    ) {
-      return NextResponse.json(
-        { success: false, message: "Clinic not found." },
-        { status: 404 },
       );
     }
 

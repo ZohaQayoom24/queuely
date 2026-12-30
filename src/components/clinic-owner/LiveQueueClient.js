@@ -130,9 +130,13 @@ export default function LiveQueueClient() {
     }
   }, []);
 
-  useEffect(() => {
+ useEffect(() => {
+  const timer = window.setTimeout(() => {
     loadQueue();
-  }, [loadQueue]);
+  }, 0);
+
+  return () => window.clearTimeout(timer);
+}, [loadQueue]);
 
   // SSE live updates
   useEffect(() => {
@@ -173,19 +177,19 @@ export default function LiveQueueClient() {
   }, []);
 
   // Check browser speech support
-  // Check browser speech support
-  useEffect(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+ useEffect(() => {
+  if (!("speechSynthesis" in window)) {
+    const timer = window.setTimeout(() => {
       setVoiceAvailable(false);
-      return;
-    }
+    }, 0);
 
-    setVoiceAvailable(true);
+    return () => window.clearTimeout(timer);
+  }
 
-    return () => {
-      window.speechSynthesis.cancel();
-    };
-  }, []);
+  return () => {
+    window.speechSynthesis.cancel();
+  };
+}, []);
 
   const speakToken = useCallback(
     (token) => {
@@ -201,8 +205,8 @@ export default function LiveQueueClient() {
 
       const announcement =
         voiceLanguage === "ur"
-          ? `توکن نمبر ${tokenNumber}۔ ${patientName}، براہ کرم ڈاکٹر کے پاس تشریف لائیں۔`
-          : `Token number ${tokenNumber}. ${patientName}, please proceed to the doctor.`;
+          ? `توکن نمبر ${tokenNumber}۔  براہ کرم ڈاکٹر کے پاس تشریف لائیں۔`
+          : `Token number ${tokenNumber} please proceed to the doctor.`;
 
       const voices = window.speechSynthesis.getVoices();
 
@@ -319,8 +323,9 @@ export default function LiveQueueClient() {
     });
   }
 
-  const tokens = queue?.tokens || [];
+  const tokens = queue?.tokens ?? EMPTY_TOKENS;
   const summary = queue?.summary || EMPTY_SUMMARY;
+  const EMPTY_TOKENS = [];
   const settings = queue?.settings;
 
   const filteredTokens = useMemo(() => {
@@ -362,7 +367,7 @@ export default function LiveQueueClient() {
           </h1>
 
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            Monitor patient flow and manage today's clinic queue.
+            Monitor patient flow and manage today&apos;s clinic queue.
           </p>
         </div>
 
@@ -739,7 +744,7 @@ export default function LiveQueueClient() {
               PATIENT MANAGEMENT
             </span>
             <h2 className="mt-2 text-xl font-bold text-[#172b4d]">
-              Today's Queue
+              Today&apos;s Queue
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               View and manage all tokens for today.
@@ -766,7 +771,7 @@ export default function LiveQueueClient() {
 
         {loading ? (
           <div className="p-12 text-center text-sm font-medium text-slate-400">
-            Loading today's queue...
+            Loading today&apos;s queue...
           </div>
         ) : filteredTokens.length === 0 ? (
           <div className="px-5 py-14 text-center">

@@ -17,6 +17,23 @@ function formatFee(value) {
   }).format(Number(value || 0));
 }
 
+async function fetchServices(signal) {
+  const response = await fetch("/api/clinic-owner/services", {
+    method: "GET",
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+    signal,
+  });
+
+  const result = await response.json();
+
+  if (!response.ok || !result.success) {
+    throw new Error(result.message || "Unable to load services.");
+  }
+
+  return Array.isArray(result.services) ? result.services : [];
+}
+
 function ServiceModal({ service, onClose, onSave, saving }) {
   const [form, setForm] = useState(() =>
     service
@@ -339,24 +356,12 @@ export default function ServicesManagement() {
   const [message, setMessage] = useState(null);
   const [loadError, setLoadError] = useState("");
 
-  const loadServices = useCallback(async () => {
+const loadServices = useCallback(async () => {
     setLoading(true);
     setLoadError("");
 
     try {
-      const response = await fetch("/api/clinic-owner/services", {
-        method: "GET",
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-      });
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || "Unable to load services.");
-      }
-
-      setServices(Array.isArray(result.services) ? result.services : []);
+      setServices(await fetchServices());
     } catch (error) {
       setLoadError(error.message || "Unable to load services.");
     } finally {
@@ -365,8 +370,26 @@ export default function ServicesManagement() {
   }, []);
 
   useEffect(() => {
-    loadServices();
-  }, [loadServices]);
+    const controller = new AbortController();
+
+    (async () => {
+      await Promise.resolve();
+      setLoading(true);
+      setLoadError("");
+
+      try {
+        setServices(await fetchServices(controller.signal));
+      } catch (error) {
+        if (error.name !== "AbortError" && !controller.signal.aborted) {
+          setLoadError(error.message || "Unable to load services.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!message) return undefined;

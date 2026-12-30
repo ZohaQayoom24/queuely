@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -12,8 +13,7 @@ export async function GET(request) {
     const url = new URL(request.url);
 
     const clinicSlug = url.searchParams.get("clinic");
-    const tokenNumber = Number(url.searchParams.get("token"));
-    const phoneLastFour = url.searchParams.get("last4");
+    const trackingCode = url.searchParams.get("code");
 
     const rateLimit = await checkRateLimit({
       identifier: `public-track:${getClientIp(request)}`,
@@ -33,16 +33,14 @@ export async function GET(request) {
 
     const tracking = await getPublicTokenTracking({
       clinicSlug,
-      tokenNumber,
-      phoneLastFour,
+      trackingCode,
     });
 
     if (!tracking) {
       return NextResponse.json(
         {
           success: false,
-          message:
-            "Token not found or not yet confirmed. Check your details and try again.",
+          message: "Tracking code is invalid or no longer available.",
         },
         { status: 404 },
       );

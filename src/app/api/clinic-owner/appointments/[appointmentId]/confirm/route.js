@@ -4,6 +4,7 @@ import {
   AuthorizationError,
 } from "@/lib/authorization";
 import { confirmOnlineAppointment } from "@/services/appointmentService";
+import { getClientIp } from "@/lib/client-ip";
 
 function jsonResponse(success, message, status) {
   return NextResponse.json(
@@ -61,10 +62,12 @@ export async function POST(request, { params }) {
     }
 
     // 6. Record request IP for audit
-    const forwardedFor = request.headers.get("x-forwarded-for");
-    const ipAddress = forwardedFor
-      ? forwardedFor.split(",")[0].trim().slice(0, 45)
-      : null;
+    let ipAddress = null;
+    try {
+      ipAddress = getClientIp(request);
+    } catch {
+      ipAddress = null;
+    }
 
     // 7. Confirm payment and move appointment into live queue
     const result = await confirmOnlineAppointment({

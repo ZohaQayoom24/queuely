@@ -62,10 +62,13 @@ export async function GET(request) {
 
     const services = await getClinicServices(access.clinicId);
 
-    return NextResponse.json({
-      success: true,
-      services,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        services,
+      },
+      { headers: { "Cache-Control": "no-store, max-age=0" } },
+    );
   } catch (error) {
     return errorResponse(error);
   }

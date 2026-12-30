@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 export default function VerifyEmailPage() {
@@ -55,21 +56,21 @@ export default function VerifyEmailPage() {
         <p className="text-slate-200">{message}</p>
 
         {status === "success" && (
-          <a
+          <Link
             href="/super-admin/profile"
             className="mt-6 inline-block rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white"
           >
             Return to Profile
-          </a>
+          </Link>
         )}
 
         {status === "error" && (
-          <a
+          <Link
             href="/super-admin/profile"
             className="mt-6 inline-block rounded-xl border border-white/20 px-6 py-3 text-white"
           >
             Return to Profile
-          </a>
+          </Link>
         )}
       </div>
     </main>

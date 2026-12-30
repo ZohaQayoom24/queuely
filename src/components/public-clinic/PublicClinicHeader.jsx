@@ -2,7 +2,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import {
   HeartPulse,
@@ -13,15 +13,21 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 
+const subscribe = () => () => { };
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
+
 export default function PublicClinicHeader({ clinic, onBookClick }) {
   const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+
+  const mounted = useSyncExternalStore(
+    subscribe,
+    getClientSnapshot,
+    getServerSnapshot
+  );
+
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("#about");
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const isDark = mounted && resolvedTheme === "dark";
 
@@ -65,7 +71,6 @@ export default function PublicClinicHeader({ clinic, onBookClick }) {
         <div className="pointer-events-none absolute inset-x-8 top-0 h-px rounded-full bg-gradient-to-r from-transparent via-white/90 to-transparent dark:via-white/40" />
 
         <div className="relative flex min-h-[76px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-7">
-
           {/* Brand */}
           <a
             href="#home"
@@ -88,7 +93,7 @@ export default function PublicClinicHeader({ clinic, onBookClick }) {
           </a>
 
           {/* Desktop Navigation */}
-          <nav className="hidden items-center gap-1 rounded-full border border-white/30 bg-white/[0.12] p-1.5 backdrop-blur-lg dark:border-white/[0.08] dark:bg-white/[0.04] lg:flex">
+          <nav className="hidden items-center gap-1 lg:flex">
             {navLinks.map((link) => (
               <a
                 key={link.href}
@@ -98,12 +103,12 @@ export default function PublicClinicHeader({ clinic, onBookClick }) {
                   handleNavigation();
                 }}
                 className={`group relative rounded-full px-4 py-2.5 text-[13px] font-semibold transition-colors duration-300
-    ${activeSection === link.href
+                  ${activeSection === link.href
                     ? "text-blue-600 dark:text-cyan-300"
                     : "text-slate-700 hover:text-blue-600 dark:text-slate-200 dark:hover:text-cyan-300"
                   }
-    after:absolute after:bottom-1.5 after:left-1/2 after:h-[2px] after:-translate-x-1/2 after:rounded-full after:bg-gradient-to-r after:from-blue-500 after:to-cyan-400 after:transition-all after:duration-300
-    ${activeSection === link.href
+                  after:absolute after:bottom-1.5 after:left-1/2 after:h-[2px] after:-translate-x-1/2 after:rounded-full after:bg-gradient-to-r after:from-blue-500 after:to-cyan-400 after:transition-all after:duration-300
+                  ${activeSection === link.href
                     ? "after:w-1/2"
                     : "after:w-0 hover:after:w-1/2"
                   }`}
@@ -111,12 +116,10 @@ export default function PublicClinicHeader({ clinic, onBookClick }) {
                 {link.label}
               </a>
             ))}
-            
           </nav>
 
           {/* Actions */}
           <div className="flex shrink-0 items-center gap-2">
-
             {/* Theme Toggle */}
             <Button
               type="button"
@@ -131,9 +134,15 @@ export default function PublicClinicHeader({ clinic, onBookClick }) {
               className={iconButton}
             >
               {isDark ? (
-                <Sun size={18} className="transition-transform duration-300 hover:rotate-45" />
+                <Sun
+                  size={18}
+                  className="transition-transform duration-300 hover:rotate-45"
+                />
               ) : (
-                <Moon size={18} className="transition-transform duration-300 hover:-rotate-12" />
+                <Moon
+                  size={18}
+                  className="transition-transform duration-300 hover:-rotate-12"
+                />
               )}
             </Button>
 
@@ -171,8 +180,11 @@ export default function PublicClinicHeader({ clinic, onBookClick }) {
                 <a
                   key={link.href}
                   href={link.href}
-                  onClick={handleNavigation}
-                  className="rounded-2xl px-4 py-3 text-sm font-semibold text-slate-700 transition-all duration-300 hover:bg-white/50 hover:pl-6 hover:text-blue-700 dark:text-slate-200 dark:hover:bg-white/[0.08] dark:hover:text-cyan-200"
+                  onClick={() => {
+                    setActiveSection(link.href);
+                    handleNavigation();
+                  }}
+                  className="rounded-2xl px-4 py-3 text-sm font-semibold text-slate-700 transition-all duration-300 hover:bg-white/50 hover:pl-6 dark:text-slate-200 dark:hover:bg-white/[0.08] dark:hover:text-cyan-200"
                 >
                   {link.label}
                 </a>

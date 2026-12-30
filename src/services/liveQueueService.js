@@ -466,16 +466,7 @@ export async function markTokenNoShow({ clinicId, userId, tokenId }) {
       throw new QueueError("This token has already been updated.", 409);
     }
 
-    if (token.booking_source === "online") {
-      await connection.execute(
-        `UPDATE daily_sequences
-         SET online_tokens_issued = GREATEST(online_tokens_issued - 1, 0)
-         WHERE clinic_id = ? AND token_date = ?`,
-        [clinicId, token.token_date],
-      );
-    }
-
-    await recordQueueEvent(connection, {
+     await recordQueueEvent(connection, {
       clinicId,
       userId,
       tokenId,

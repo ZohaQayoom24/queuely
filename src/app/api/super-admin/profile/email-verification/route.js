@@ -8,6 +8,9 @@ import pool from "@/lib/db";
 import { requestEmailChangeSchema } from "@/validators/superAdminProfile";
 
 import { requestSuperAdminEmailChange } from "@/services/superAdminProfileService";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/client-ip";
+import { env } from "@/lib/env";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +22,35 @@ function jsonError(message, status) {
 export async function POST(request) {
   try {
     const user = await requireRole([ROLES.SUPER_ADMIN]);
+
+    let clientIp = null;
+    try {
+      clientIp = getClientIp(request);
+    } catch {
+      clientIp = null;
+    }
+
+    if (clientIp) {
+      const ipLimit = await checkRateLimit({
+        identifier: `email-change-ip:${clientIp}`,
+        limit: 20,
+        windowSeconds: 900,
+      });
+
+      if (!ipLimit.allowed) {
+        return jsonError("Too many requests. Please try again later.", 429);
+      }
+    }
+
+    const accountLimit = await checkRateLimit({
+      identifier: `email-change-account:${user.id}`,
+      limit: 10,
+      windowSeconds: 900,
+    });
+
+    if (!accountLimit.allowed) {
+      return jsonError("Too many requests. Please try again later.", 429);
+    }
 
     // Same-origin protection
     const origin = request.headers.get("origin");
@@ -83,7 +115,7 @@ export async function POST(request) {
       userId: user.id,
       currentEmail: rows[0].email,
       newEmail: validation.data.newEmail,
-      verificationUrl: `${new URL(request.url).origin}/super-admin/profile/verify-email`,
+      verificationUrl: `${env.QUEUELY_APP_URL.replace(/\/$/, "")}/super-admin/profile/verify-email`,
     });
 
     return NextResponse.json({

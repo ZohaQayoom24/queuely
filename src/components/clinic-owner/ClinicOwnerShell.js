@@ -42,20 +42,24 @@ export default function ClinicOwnerShell({
   const [introActive, setIntroActive] = useState(false);
 
   // Automatic desktop sidebar behavior
-  useEffect(() => {
-    const desktopQuery = window.matchMedia("(min-width: 1024px)");
+useEffect(() => {
+  const desktopQuery = window.matchMedia("(min-width: 1024px)");
 
-    const handleScreenChange = (event) => {
-      setCollapsed(event.matches);
-    };
+  const handleScreenChange = (event) => {
+    setCollapsed(event.matches);
+  };
 
+  const initialTimer = window.setTimeout(() => {
     setCollapsed(desktopQuery.matches);
-    desktopQuery.addEventListener("change", handleScreenChange);
+  }, 0);
 
-    return () => {
-      desktopQuery.removeEventListener("change", handleScreenChange);
-    };
-  }, []);
+  desktopQuery.addEventListener("change", handleScreenChange);
+
+  return () => {
+    window.clearTimeout(initialTimer);
+    desktopQuery.removeEventListener("change", handleScreenChange);
+  };
+}, []);
 
   function handleSidebarMouseEnter() {
     if (window.matchMedia("(min-width: 1024px)").matches) {
@@ -69,30 +73,44 @@ export default function ClinicOwnerShell({
     }
   }
 
-  useEffect(() => {
+useEffect(() => {
+  const timer = window.setTimeout(() => {
     setMobileOpen(false);
     setProfileOpen(false);
-  }, [pathname]);
+  }, 0);
+
+  return () => window.clearTimeout(timer);
+}, [pathname]);
 
   // Login logo intro
-  useEffect(() => {
-    const shouldPlay =
-      sessionStorage.getItem("queuely_owner_intro") === "true" ||
-      sessionStorage.getItem("queuely_admin_intro") === "true";
+useEffect(() => {
+  const shouldPlay =
+    sessionStorage.getItem("queuely_owner_intro") === "true" ||
+    sessionStorage.getItem("queuely_admin_intro") === "true";
 
-    if (!shouldPlay) return;
+  if (!shouldPlay) return;
 
+  let finishTimer;
+
+  const startTimer = window.setTimeout(() => {
     setIntroActive(true);
 
-    const timer = window.setTimeout(() => {
+    finishTimer = window.setTimeout(() => {
       setIntroActive(false);
 
       sessionStorage.removeItem("queuely_owner_intro");
       sessionStorage.removeItem("queuely_admin_intro");
     }, 3200);
+  }, 0);
 
-    return () => window.clearTimeout(timer);
-  }, []);
+  return () => {
+    window.clearTimeout(startTimer);
+
+    if (finishTimer) {
+      window.clearTimeout(finishTimer);
+    }
+  };
+}, []);
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -269,9 +287,9 @@ export default function ClinicOwnerShell({
               >
                 <span
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl transition-colors ${
-                    active ??
-                    "bg-slate-100 text-slate-900" ??
-                    "bg-white/20 text-white group-hover:bg-white/30"
+                    active
+                      ? "bg-slate-100 text-slate-900"
+                      : "bg-white/20 text-white group-hover:bg-white/30"
                   }`}
                 >
                   {item.icon}
@@ -347,19 +365,8 @@ export default function ClinicOwnerShell({
 
             {/* Header actions */}
             <div className="flex shrink-0 items-center gap-2">
-              {isReceptionist && (
-                <Link
-                  href="/receptionist/profile"
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition ${
-                    pathname === "/receptionist/profile"
-                      ? "border-blue-300 bg-blue-100 text-blue-800"
-                      : "border-blue-200 bg-white/70 text-blue-700 hover:bg-white"
-                  }`}
-                >
-                  <span>♙</span>
-                  <span className="hidden sm:inline">My Profile</span>
-                </Link>
-              )}
+              
+              
 
               {/* Doctor identity */}
               <div className="hidden text-right sm:block">

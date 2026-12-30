@@ -1,16 +1,35 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+
+const subscribeToClient = () => () => {};
+
+const INVALID_SETUP_LINK =
+  "Setup link is invalid. Please use the latest invitation email.";
 
 export default function SetupPasswordForm({ platformName = "Queuely" }) {
   const router = useRouter();
-  const tokenRead = useRef(false);
   const timersRef = useRef([]);
 
-  const [token, setToken] = useState("");
-  const [tokenReady, setTokenReady] = useState(false);
+ const [token, setToken] = useState(() => {
+  if (typeof window === "undefined") return "";
+
+  const hashParams = new URLSearchParams(window.location.hash.slice(1));
+  const receivedToken = hashParams.get("token") || "";
+
+  return /^[a-f0-9]{64}$/i.test(receivedToken)
+    ? receivedToken
+    : "";
+});
+
+  const mounted = useSyncExternalStore(
+    subscribeToClient,
+    () => true,
+    () => false,
+  );
+
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -19,24 +38,12 @@ export default function SetupPasswordForm({ platformName = "Queuely" }) {
   const [success, setSuccess] = useState(false);
   const [transitionPhase, setTransitionPhase] = useState("closing");
 
+  const tokenIsValid = /^[a-f0-9]{64}$/i.test(token);
+  const notice =
+    message || (mounted && !tokenIsValid ? INVALID_SETUP_LINK : "");
+
   useEffect(() => {
-    if (tokenRead.current) return;
-    tokenRead.current = true;
-
-    const hashParams = new URLSearchParams(window.location.hash.slice(1));
-    const receivedToken = hashParams.get("token") || "";
-
     window.history.replaceState(null, "", "/setup-password");
-
-    if (/^[a-f0-9]{64}$/i.test(receivedToken)) {
-      setToken(receivedToken);
-    } else {
-      setMessage(
-        "Setup link is invalid. Please use the latest invitation email.",
-      );
-    }
-
-    setTokenReady(true);
   }, []);
 
   useEffect(() => {
@@ -158,7 +165,7 @@ export default function SetupPasswordForm({ platformName = "Queuely" }) {
       <div className="auth-transition">
         <div className="auth-transition-content">
           <section className="auth-content">
-            {!tokenReady ? (
+            {!mounted ? (
               <div className="auth-heading">
                 <h1>Verifying Invitation</h1>
                 <p>Please wait while we verify your setup link.</p>
@@ -166,7 +173,7 @@ export default function SetupPasswordForm({ platformName = "Queuely" }) {
             ) : success ? (
               <div className="auth-heading">
                 <span className="auth-eyebrow">ACCOUNT ACTIVATED</span>
-                <h1>You're All Set!</h1>
+                <h1>You&apos;re All Set!</h1>
                 <p>
                   Your {platformName} account has been activated successfully.
                 </p>
@@ -242,7 +249,7 @@ export default function SetupPasswordForm({ platformName = "Queuely" }) {
                     Show password
                   </label>
 
-                  {message && (
+                  {notice && (
                     <div
                       role="alert"
                       aria-live="polite"
@@ -252,13 +259,13 @@ export default function SetupPasswordForm({ platformName = "Queuely" }) {
                           : "bg-red-50 text-red-700"
                       }`}
                     >
-                      {message}
+                      {notice}
                     </div>
                   )}
 
                   <button
                     type="submit"
-                    disabled={loading || !token || !tokenReady}
+                    disabled={loading || !tokenIsValid}
                     className="auth-submit"
                   >
                     {loading ? "Activating Account..." : "Activate Account"}

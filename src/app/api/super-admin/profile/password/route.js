@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
-import argon2 from "argon2";
 
 import pool from "@/lib/db";
 import { requireRole, AuthorizationError } from "@/lib/authorization";
 import { ROLES } from "@/constants/roles";
 import { changePasswordSchema } from "@/validators/superAdminProfile";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/client-ip";
+import { createAuditLog } from "@/lib/audit-log";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +19,38 @@ function errorResponse(message, status) {
 export async function PATCH(request) {
   try {
     const user = await requireRole([ROLES.SUPER_ADMIN]);
+
+    let clientIp = null;
+    try {
+      clientIp = getClientIp(request);
+    } catch {
+      clientIp = null;
+    }
+
+    if (clientIp) {
+      const ipLimit = await checkRateLimit({
+        identifier: `password-change-ip:${clientIp}`,
+        limit: 30,
+        windowSeconds: 900,
+      });
+
+      if (!ipLimit.allowed) {
+        return errorResponse("Too many requests. Please try again later.", 429);
+      }
+    }
+
+    const accountLimit = await checkRateLimit({
+      identifier: `password-change-account:${user.id}`,
+      limit: 10,
+      windowSeconds: 900,
+    });
+
+    if (!accountLimit.allowed) {
+      return errorResponse(
+        "Too many password change requests. Please try again later.",
+        429,
+      );
+    }
 
     const origin = request.headers.get("origin");
     const host = request.headers.get("host");
@@ -64,21 +99,13 @@ export async function PATCH(request) {
       return errorResponse("Account not found.", 404);
     }
 
-    const validPassword = await argon2.verify(
-      rows[0].password_hash,
-      currentPassword,
-    );
+    const validPassword = await verifyPassword(rows[0].password_hash, currentPassword);
 
     if (!validPassword) {
       return errorResponse("Current password is incorrect.", 400);
     }
 
-    const passwordHash = await argon2.hash(newPassword, {
-      type: argon2.argon2id,
-      memoryCost: 19456,
-      timeCost: 2,
-      parallelism: 1,
-    });
+    const passwordHash = await hashPassword(newPassword);
 
     const connection = await pool.getConnection();
 
@@ -95,14 +122,18 @@ export async function PATCH(request) {
       );
 
       // Revoke other sessions. Keep the current session active.
-      await connection.execute(
-        `UPDATE user_sessions
-         SET revoked_at = NOW()
-         WHERE user_id = ?
-           AND id <> ?
-           AND revoked_at IS NULL`,
-        [user.id, user.sessionId],
-      );
+      let revokeSql = `UPDATE user_sessions
+       SET revoked_at = NOW()
+       WHERE user_id = ?
+         AND revoked_at IS NULL`;
+      const revokeParams = [user.id];
+
+      if (user.sessionId) {
+        revokeSql += " AND id <> ?";
+        revokeParams.push(user.sessionId);
+      }
+
+      await connection.execute(revokeSql, revokeParams);
 
       await connection.commit();
     } catch (error) {
@@ -111,6 +142,16 @@ export async function PATCH(request) {
     } finally {
       connection.release();
     }
+
+    await createAuditLog({
+      actorUserId: user.id,
+      clinicId: null,
+      action: "super_admin_password_changed",
+      entityType: "user",
+      entityId: user.id,
+      details: { sessionsRevoked: true },
+      ipAddress: clientIp,
+    });
 
     return NextResponse.json({
       success: true,

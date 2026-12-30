@@ -47,6 +47,14 @@ export default function SuperAdminShell({ user, children }) {
       pathname.startsWith("/super-admin/plans"),
   );
   const [platformName, setPlatformName] = useState("Queuely");
+  const [previousPathname, setPreviousPathname] = useState(pathname);
+
+  if (pathname !== previousPathname) {
+    setPreviousPathname(pathname);
+    setMenuOpen(false);
+    setProfileOpen(false);
+  }
+
   // Play logo intro only when triggered after successful login
   // Load dynamic platform branding
   useEffect(() => {
@@ -91,7 +99,12 @@ export default function SuperAdminShell({ user, children }) {
   }, []);
 
   useEffect(() => {
-    if (!introShouldFinishRef.current) {
+    let cancelled = false;
+    let hideTimer;
+
+    (async () => {
+      if (introShouldFinishRef.current) return;
+
       const shouldPlayIntro =
         sessionStorage.getItem("queuely_admin_intro") === "true";
 
@@ -99,22 +112,24 @@ export default function SuperAdminShell({ user, children }) {
 
       sessionStorage.removeItem("queuely_admin_intro");
       introShouldFinishRef.current = true;
+
+      await Promise.resolve();
+
+      if (cancelled) return;
+
       setIntroActive(true);
-    }
 
-    const timer = window.setTimeout(() => {
-      setIntroActive(false);
-      introShouldFinishRef.current = false;
-    }, 3200);
+      hideTimer = window.setTimeout(() => {
+        setIntroActive(false);
+        introShouldFinishRef.current = false;
+      }, 3200);
+    })();
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      if (hideTimer) window.clearTimeout(hideTimer);
+    };
   }, []);
-
-  // Close menus when route changes
-  useEffect(() => {
-    setMenuOpen(false);
-    setProfileOpen(false);
-  }, [pathname]);
 
   async function handleLogout() {
     if (loggingOut) return;

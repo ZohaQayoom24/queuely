@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -19,13 +20,12 @@ export async function GET(request) {
   const url = new URL(request.url);
 
   const clinicSlug = url.searchParams.get("clinic");
-  const tokenNumber = Number(url.searchParams.get("token"));
-  const phoneLastFour = url.searchParams.get("last4");
+  const trackingCode = url.searchParams.get("code");
 
   try {
     const rateLimit = await checkRateLimit({
       identifier: `public-track-stream:${getClientIp(request)}`,
-      limit: 12,
+      limit: 30,
       windowSeconds: 900,
     });
 
@@ -39,16 +39,17 @@ export async function GET(request) {
       );
     }
 
-    // Verify before opening a long-lived connection.
     const initial = await getPublicTokenTracking({
       clinicSlug,
-      tokenNumber,
-      phoneLastFour,
+      trackingCode,
     });
 
     if (!initial) {
       return NextResponse.json(
-        { success: false, message: "Token not found or not confirmed." },
+        {
+          success: false,
+          message: "Tracking code is invalid or no longer available.",
+        },
         { status: 404 },
       );
     }
@@ -72,6 +73,7 @@ export async function GET(request) {
 
         const close = () => {
           if (closed) return;
+
           closed = true;
 
           try {
@@ -83,10 +85,15 @@ export async function GET(request) {
 
         const onAbort = () => close();
 
-        request.signal.addEventListener("abort", onAbort, { once: true });
+        request.signal.addEventListener("abort", onAbort, {
+          once: true,
+        });
 
         try {
-          controller.enqueue(encoder.encode("retry: 3000\n\n"));
+          controller.enqueue(
+            encoder.encode("retry: 3000\n\n"),
+          );
+
           send("tracking", initial);
 
           const startedAt = Date.now();
@@ -102,8 +109,7 @@ export async function GET(request) {
 
             const tracking = await getPublicTokenTracking({
               clinicSlug,
-              tokenNumber,
-              phoneLastFour,
+              trackingCode,
             });
 
             if (!tracking) {
@@ -120,10 +126,12 @@ export async function GET(request) {
               send("tracking", tracking);
             }
           }
-        } catch {
-          send("tracking-error", {
-            message: "Live tracking connection interrupted.",
-          });
+        } catch (error) {
+          if (!request.signal.aborted) {
+            send("tracking-error", {
+              message: "Live tracking connection interrupted.",
+            });
+          }
         } finally {
           request.signal.removeEventListener("abort", onAbort);
           close();
@@ -147,7 +155,10 @@ export async function GET(request) {
     console.error("Public tracking stream error:", error.message);
 
     return NextResponse.json(
-      { success: false, message: "Unable to start live tracking." },
+      {
+        success: false,
+        message: "Unable to start live tracking.",
+      },
       { status: 500 },
     );
   }

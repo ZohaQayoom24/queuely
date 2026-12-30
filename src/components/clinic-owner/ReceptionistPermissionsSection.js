@@ -32,6 +32,31 @@ const DEFAULT_PERMISSIONS = {
   services_management: false,
 };
 
+async function fetchReceptionistPermissions(signal) {
+  const response = await fetch("/api/clinic-owner/receptionist-permissions", {
+    method: "GET",
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+    signal,
+  });
+
+  const result = await response.json();
+
+  if (!response.ok || !result.success) {
+    throw new Error(
+      result.message || "Unable to load Receptionist permissions.",
+    );
+  }
+
+  return {
+    receptionist: result.data || null,
+    permissions: {
+      ...DEFAULT_PERMISSIONS,
+      ...(result.data?.permissions || {}),
+    },
+  };
+}
+
 export default function ReceptionistPermissionsSection() {
   const [permissions, setPermissions] = useState(DEFAULT_PERMISSIONS);
   const [receptionist, setReceptionist] = useState(null);
@@ -45,29 +70,9 @@ export default function ReceptionistPermissionsSection() {
     setError("");
 
     try {
-      const response = await fetch(
-        "/api/clinic-owner/receptionist-permissions",
-        {
-          method: "GET",
-          cache: "no-store",
-          headers: { Accept: "application/json" },
-        },
-      );
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "Unable to load Receptionist permissions.",
-        );
-      }
-
-      setReceptionist(result.data || null);
-
-      setPermissions({
-        ...DEFAULT_PERMISSIONS,
-        ...(result.data?.permissions || {}),
-      });
+      const data = await fetchReceptionistPermissions();
+      setReceptionist(data.receptionist);
+      setPermissions(data.permissions);
     } catch (err) {
       setError(err.message || "Unable to load permissions.");
     } finally {
@@ -76,8 +81,31 @@ export default function ReceptionistPermissionsSection() {
   }, []);
 
   useEffect(() => {
-    loadPermissions();
-  }, [loadPermissions]);
+    const controller = new AbortController();
+
+    (async () => {
+      await Promise.resolve();
+      setLoading(true);
+      setError("");
+
+      try {
+        const data = await fetchReceptionistPermissions(controller.signal);
+
+        if (!controller.signal.aborted) {
+          setReceptionist(data.receptionist);
+          setPermissions(data.permissions);
+        }
+      } catch (err) {
+        if (err.name !== "AbortError" && !controller.signal.aborted) {
+          setError(err.message || "Unable to load permissions.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+
+    return () => controller.abort();
+  }, []);
 
   function updatePermission(key, value) {
     setPermissions((current) => ({

@@ -114,6 +114,30 @@ const initialState = {
   hours: DEFAULT_HOURS,
 };
 
+async function fetchSettings() {
+  const response = await fetch("/api/clinic-owner/settings", {
+    method: "GET",
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  });
+
+  const result = await response.json();
+
+  if (!response.ok || !result.success || !result.data) {
+    throw new Error(result.message || "Unable to load clinic settings.");
+  }
+
+  return {
+    clinic: { ...initialState.clinic, ...result.data.clinic },
+    queue: { ...initialState.queue, ...result.data.queue },
+    branding: Boolean(result.data.branding),
+    hours:
+      Array.isArray(result.data.hours) && result.data.hours.length === 7
+        ? result.data.hours
+        : DEFAULT_HOURS,
+  };
+}
+
 export default function ClinicSettingsPage() {
   const [settings, setSettings] = useState(initialState);
   const [loading, setLoading] = useState(true);
@@ -121,32 +145,9 @@ export default function ClinicSettingsPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const loadSettings = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
+const loadSettings = useCallback(async () => {
     try {
-      const response = await fetch("/api/clinic-owner/settings", {
-        method: "GET",
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-      });
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success || !result.data) {
-        throw new Error(result.message || "Unable to load clinic settings.");
-      }
-
-      setSettings({
-        clinic: { ...initialState.clinic, ...result.data.clinic },
-        queue: { ...initialState.queue, ...result.data.queue },
-        branding: Boolean(result.data.branding),
-        hours:
-          Array.isArray(result.data.hours) && result.data.hours.length === 7
-            ? result.data.hours
-            : DEFAULT_HOURS,
-      });
+      setSettings(await fetchSettings());
     } catch (err) {
       setError(err.message || "Unable to load clinic settings.");
     } finally {
@@ -155,8 +156,24 @@ export default function ClinicSettingsPage() {
   }, []);
 
   useEffect(() => {
-    loadSettings();
-  }, [loadSettings]);
+    let cancelled = false;
+
+    (async () => {
+      try {
+        setSettings(await fetchSettings());
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || "Unable to load clinic settings.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function updateClinic(field, value) {
     setSettings((current) => ({
@@ -180,6 +197,13 @@ export default function ClinicSettingsPage() {
       ),
     }));
   }
+
+  function handleDiscardChanges() {
+  setLoading(true);
+  setError("");
+  setMessage("");
+  loadSettings();
+}
 
   async function saveSettings() {
     if (saving) return;
@@ -451,7 +475,7 @@ export default function ClinicSettingsPage() {
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <button
           type="button"
-          onClick={loadSettings}
+          onClick={handleDiscardChanges}
           disabled={saving}
           className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
         >

@@ -76,6 +76,43 @@ function normalizeService(item) {
   };
 }
 
+async function fetchAppointments({ dateFilter, statusFilter, search }, signal) {
+  const params = new URLSearchParams();
+  if (dateFilter) params.set("date", dateFilter);
+  if (statusFilter !== "all") params.set("status", statusFilter);
+  if (search.trim()) params.set("search", search.trim());
+
+  const response = await fetch(
+    `/api/clinic-owner/appointments?${params.toString()}`,
+    { credentials: "same-origin", cache: "no-store", signal },
+  );
+
+  const result = await response.json();
+
+  if (!response.ok || result.success === false) {
+    throw new Error(result.message || "Unable to load appointments.");
+  }
+
+  return getList(result, "appointments").map(normalizeAppointment);
+}
+
+async function fetchServices(signal) {
+  const response = await fetch("/api/clinic-owner/services", {
+    credentials: "same-origin",
+    cache: "no-store",
+    signal,
+  });
+  const result = await response.json();
+
+  if (!response.ok || result.success === false) {
+    throw new Error(result.message || "Unable to load services.");
+  }
+
+  return getList(result, "services")
+    .map(normalizeService)
+    .filter((service) => service.active);
+}
+
 function formatDate(value) {
   if (!value) return "—";
   const date = new Date(`${String(value).slice(0, 10)}T00:00:00`);
@@ -197,29 +234,13 @@ export default function AppointmentsClient({ role }) {
     showInReception: true,
   });
 
-  const loadAppointments = useCallback(async () => {
+const loadAppointments = useCallback(async () => {
     setLoading(true);
     setPageError("");
 
     try {
-      const params = new URLSearchParams();
-      if (dateFilter) params.set("date", dateFilter);
-      if (statusFilter !== "all") params.set("status", statusFilter);
-      if (search.trim()) params.set("search", search.trim());
-
-      const response = await fetch(
-        `/api/clinic-owner/appointments?${params.toString()}`,
-        { credentials: "same-origin", cache: "no-store" },
-      );
-
-      const result = await response.json();
-
-      if (!response.ok || result.success === false) {
-        throw new Error(result.message || "Unable to load appointments.");
-      }
-
       setAppointments(
-        getList(result, "appointments").map(normalizeAppointment),
+        await fetchAppointments({ dateFilter, statusFilter, search }),
       );
     } catch (error) {
       setPageError(error.message || "Unable to load appointments.");
@@ -228,39 +249,53 @@ export default function AppointmentsClient({ role }) {
     }
   }, [dateFilter, statusFilter, search]);
 
-  const loadServices = useCallback(async () => {
-    setServicesLoading(true);
+  useEffect(() => {
+    const controller = new AbortController();
 
-    try {
-      const response = await fetch("/api/clinic-owner/services", {
-        credentials: "same-origin",
-        cache: "no-store",
-      });
-      const result = await response.json();
+    (async () => {
+      await Promise.resolve();
+      setLoading(true);
+      setPageError("");
 
-      if (!response.ok || result.success === false) {
-        throw new Error(result.message || "Unable to load clinic services.");
+      try {
+        setAppointments(
+          await fetchAppointments(
+            { dateFilter, statusFilter, search },
+            controller.signal,
+          ),
+        );
+      } catch (error) {
+        if (error.name !== "AbortError" && !controller.signal.aborted) {
+          setPageError(error.message || "Unable to load appointments.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
+    })();
 
-      setServices(
-        getList(result, "services")
-          .map(normalizeService)
-          .filter((service) => service.active),
-      );
-    } catch (error) {
-      setPageError(error.message || "Unable to load services.");
-    } finally {
-      setServicesLoading(false);
-    }
+    return () => controller.abort();
+  }, [dateFilter, statusFilter, search]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    (async () => {
+      await Promise.resolve();
+      setServicesLoading(true);
+
+      try {
+        setServices(await fetchServices(controller.signal));
+      } catch (error) {
+        if (error.name !== "AbortError" && !controller.signal.aborted) {
+          setPageError(error.message || "Unable to load services.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setServicesLoading(false);
+      }
+    })();
+
+    return () => controller.abort();
   }, []);
-
-  useEffect(() => {
-    loadAppointments();
-  }, [loadAppointments]);
-
-  useEffect(() => {
-    loadServices();
-  }, [loadServices]);
 
   useEffect(() => {
     if (!notice) return;
@@ -897,45 +932,49 @@ const payload = {
                     >
                       ⎙ Print receipt
                     </button>
-                    {isOwner && appointment.status === "waiting" && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(appointment)}
-                          className={secondaryButton}
-                        >
-                          ✎ Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleVisibility(appointment)}
-                          className={secondaryButton}
-                        >
-                          {appointment.showInReception
-                            ? "Hide from reception"
-                            : "Show in reception"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(appointment)}
-                          className="rounded-xl border border-rose-100 px-3 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
-                        >
-                          Delete
-                        </button>
 
-                        {appointment.bookingSource === "online" &&
-                          appointment.status === "pending_confirmation" &&
-                          appointment.paymentStatus === "pending" && (
-                            <button
-                              type="button"
-                              onClick={() => handleConfirmOnline(appointment)}
-                              className={primaryButton}
-                            >
-                              Confirm & collect
-                            </button>
-                          )}
-                      </>
-                    )}
+{isOwner && appointment.status === "waiting" && (
+  <>
+    <button
+      type="button"
+      onClick={() => openEditModal(appointment)}
+      className={secondaryButton}
+    >
+      ✎ Edit
+    </button>
+
+    <button
+      type="button"
+      onClick={() => handleVisibility(appointment)}
+      className={secondaryButton}
+    >
+      {appointment.showInReception
+        ? "Hide from reception"
+        : "Show in reception"}
+    </button>
+
+    <button
+      type="button"
+      onClick={() => handleDelete(appointment)}
+      className="rounded-xl border border-rose-100 px-3 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
+    >
+      Delete
+    </button>
+  </>
+)}
+
+{appointment.bookingSource === "online" &&
+  appointment.status === "pending_confirmation" &&
+  appointment.paymentStatus === "pending" && (
+    <button
+      type="button"
+      onClick={() => handleConfirmOnline(appointment)}
+      className={primaryButton}
+    >
+      Confirm & collect
+    </button>
+  )}
+                    
                   </div>
                 </article>
               ))}
@@ -1208,9 +1247,25 @@ function Receipt({ appointment, size }) {
         <p className="mt-2 text-[10px] leading-5 text-slate-500">
           Please keep this receipt and wait for your token to be called.
         </p>
+        {appointment.publicTokenId ? (
+          <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3 text-left">
+            <p className="text-[9px] font-bold uppercase tracking-wider text-blue-700">
+              Private Token Tracking Code
+            </p>
+            <p className="mt-2 break-all font-mono text-[10px] leading-5 text-slate-700">
+              {appointment.publicTokenId}
+            </p>
+            <p className="mt-2 text-[9px] leading-4 text-slate-500">
+              Keep this code private. Enter it on the clinic&apos;s Queuely Track Your Token page to check live status.
+            </p>
+          </div>
+        ) : (
+          <p className="mt-3 text-[9px] text-slate-400">
+            Appointment #{appointment.id}
+          </p>
+        )}
         <p className="mt-3 text-[9px] text-slate-400">
-          Powered by Queuely ·{" "}
-          {appointment.publicTokenId || `Appointment #${appointment.id}`}
+          Powered by Queuely
         </p>
       </div>
     </div>

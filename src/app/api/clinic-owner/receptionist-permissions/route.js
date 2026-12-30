@@ -84,18 +84,21 @@ export async function GET() {
 
     const saved = permissions[0] || {};
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        permissions: Object.fromEntries(
-          MODULES.map((module) => [module, Boolean(saved[module])]),
-        ),
-        profileAccess: true,
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          permissions: Object.fromEntries(
+            MODULES.map((module) => [module, Boolean(saved[module])]),
+          ),
+          profileAccess: true,
+        },
       },
-    });
+      { headers: { "Cache-Control": "no-store, max-age=0" } },
+    );
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return fail(error.message, error.status);
