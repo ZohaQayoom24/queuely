@@ -104,6 +104,9 @@ export default function LiveQueueClient() {
 
   const eventSourceRef = useRef(null);
   const actionLoadingRef = useRef(false);
+  const [streamError, setStreamError] = useState("");
+  const cooldownRef = useRef(0);
+  const [reconnectKey, setReconnectKey] = useState(0);
 
   const loadQueue = useCallback(async (showLoader = false) => {
     if (showLoader) setRefreshing(true);
@@ -141,13 +144,30 @@ export default function LiveQueueClient() {
   // SSE live updates
   useEffect(() => {
     let active = true;
+    let reconnectTimer = null;
+
+    const now = Date.now();
+    if (now < cooldownRef.current) {
+      setConnectionStatus("connecting");
+      setStreamError("Connection rate-limited. Retrying shortly...");
+      reconnectTimer = window.setTimeout(() => {
+        if (active) setReconnectKey((key) => key + 1);
+      }, cooldownRef.current - now);
+      return () => {
+        active = false;
+        if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      };
+    }
 
     const source = new EventSource("/api/clinic-owner/live-queue/stream");
 
     eventSourceRef.current = source;
 
     source.onopen = () => {
-      if (active) setConnectionStatus("connected");
+      if (active) {
+        setConnectionStatus("connected");
+        setStreamError("");
+      }
     };
 
     source.addEventListener("queue", (event) => {
@@ -166,15 +186,23 @@ export default function LiveQueueClient() {
     });
 
     source.onerror = () => {
-      if (active) setConnectionStatus("reconnecting");
+      if (!active) return;
+      source.close();
+      setConnectionStatus("reconnecting");
+      setStreamError("Live queue connection interrupted. Reconnecting...");
+      cooldownRef.current = Date.now() + 10000;
+      reconnectTimer = window.setTimeout(() => {
+        if (active) setReconnectKey((key) => key + 1);
+      }, 10000);
     };
 
     return () => {
       active = false;
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
       source.close();
       eventSourceRef.current = null;
     };
-  }, []);
+  }, [reconnectKey]);
 
   // Check browser speech support
  useEffect(() => {
@@ -440,6 +468,15 @@ export default function LiveQueueClient() {
           className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-medium text-rose-700"
         >
           {error}
+        </div>
+      )}
+
+      {streamError && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-medium text-rose-700"
+        >
+          {streamError}
         </div>
       )}
 

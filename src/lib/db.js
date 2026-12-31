@@ -11,7 +11,7 @@ const pool = mysql.createPool({
   password: env.QUEUELY_DB_PASSWORD,
   waitForConnections: true,
   connectionLimit: 10,
-  queueLimit: 0,
+  queueLimit: 10,
   enableKeepAlive: true,
   charset: "utf8mb4",
 });

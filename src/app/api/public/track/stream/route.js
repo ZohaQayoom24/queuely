@@ -11,6 +11,20 @@ export const maxDuration = 60;
 
 const POLL_INTERVAL = 5000;
 const STREAM_DURATION = 55000;
+const HEARTBEAT_INTERVAL = 15000;
+const MAX_CONCURRENT_STREAMS = 5;
+
+let activeStreamCount = 0;
+
+function incrementStream() {
+  activeStreamCount += 1;
+  return activeStreamCount;
+}
+
+function decrementStream() {
+  activeStreamCount = Math.max(0, activeStreamCount - 1);
+  return activeStreamCount;
+}
 
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -23,9 +37,11 @@ export async function GET(request) {
   const trackingCode = url.searchParams.get("code");
 
   try {
+    const clientIp = getClientIp(request);
+
     const rateLimit = await checkRateLimit({
-      identifier: `public-track-stream:${getClientIp(request)}`,
-      limit: 30,
+      identifier: `public-track-stream:${trackingCode}:${clientIp}`,
+      limit: 20,
       windowSeconds: 900,
     });
 
@@ -35,6 +51,19 @@ export async function GET(request) {
         {
           status: 429,
           headers: { "Retry-After": "900" },
+        },
+      );
+    }
+
+    if (activeStreamCount >= MAX_CONCURRENT_STREAMS) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Too many active tracking connections. Please try again later.",
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": "30" },
         },
       );
     }
@@ -58,6 +87,7 @@ export async function GET(request) {
 
     let closed = false;
     let lastSnapshot = JSON.stringify(initial);
+    let lastHeartbeat = Date.now();
 
     const stream = new ReadableStream({
       async start(controller) {
@@ -75,6 +105,8 @@ export async function GET(request) {
           if (closed) return;
 
           closed = true;
+
+          decrementStream();
 
           try {
             controller.close();
@@ -106,6 +138,16 @@ export async function GET(request) {
             await wait(POLL_INTERVAL);
 
             if (closed || request.signal.aborted) break;
+
+            const now = Date.now();
+
+            if (now - lastHeartbeat >= HEARTBEAT_INTERVAL) {
+              send("heartbeat", {
+                timestamp: new Date().toISOString(),
+              });
+
+              lastHeartbeat = now;
+            }
 
             const tracking = await getPublicTokenTracking({
               clinicSlug,
@@ -139,18 +181,29 @@ export async function GET(request) {
       },
 
       cancel() {
-        closed = true;
+        close();
       },
     });
 
-    return new Response(stream, {
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        Connection: "keep-alive",
-        "X-Accel-Buffering": "no",
-      },
-    });
+    incrementStream();
+
+    let streamReturned = false;
+    try {
+      const response = new Response(stream, {
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        },
+      });
+      streamReturned = true;
+      return response;
+    } finally {
+      if (!streamReturned) {
+        decrementStream();
+      }
+    }
   } catch (error) {
     console.error("Public tracking stream error:", error.message);
 

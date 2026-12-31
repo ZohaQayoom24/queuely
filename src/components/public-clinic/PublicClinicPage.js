@@ -539,6 +539,7 @@ function TrackingModal({ clinic, onClose, initialCode = "" }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [live, setLive] = useState(false);
+  const [cooldownUntil, setCooldownUntil] = useState(0);
 
   const eventSourceRef = useRef(null);
 
@@ -556,6 +557,11 @@ function TrackingModal({ clinic, onClose, initialCode = "" }) {
 
   async function handleTrack(event) {
     event.preventDefault();
+
+    if (Date.now() < cooldownUntil) {
+      setError("Too many requests. Please wait before trying again.");
+      return;
+    }
 
     setError("");
     setTracking(null);
@@ -610,7 +616,10 @@ function TrackingModal({ clinic, onClose, initialCode = "" }) {
       });
 
       stream.onerror = () => {
+        closeStream();
+        setCooldownUntil(Date.now() + 10000);
         setLive(false);
+        setError("Tracking connection interrupted. Please wait before retrying.");
       };
     } catch (err) {
       setError(err.message || "Something went wrong. Please try again.");
@@ -958,6 +967,7 @@ function TrackingModal({ clinic, onClose, initialCode = "" }) {
                   setTracking(null);
                   setTrackingCode("");
                   setError("");
+                  setCooldownUntil(0);
                 }}
                 className="w-full rounded-xl border border-blue-200 bg-blue-50/70 px-5 py-3.5 text-sm font-bold text-blue-700 transition hover:bg-blue-100 dark:border-white/10 dark:bg-white/[0.05] dark:text-cyan-200 dark:hover:bg-white/10"
               >

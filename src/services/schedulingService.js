@@ -3,6 +3,8 @@ import "server-only";
 
 import pool from "@/lib/db";
 
+import { getPublicClinicBySlug } from "@/services/publicClinicService";
+
 const DEFAULT_TIMEZONE = "Asia/Karachi";
 
 export class SchedulingInputError extends Error {
@@ -147,35 +149,17 @@ export async function getPublicClinicAvailability({
     );
   }
 
-  const [clinicRows] = await pool.execute(
-    `SELECT
-       c.id,
-       c.slug,
-       s.avg_time_per_patient,
-       s.timezone
-     FROM clinics c
-     INNER JOIN clinic_settings s
-       ON s.clinic_id = c.id
-     WHERE c.slug = ?
-       AND c.is_active = 1
-       AND c.archived_at IS NULL
-     LIMIT 1`,
-    [clinicSlug.trim()],
-  );
+  const clinic = await getPublicClinicBySlug(clinicSlug);
 
-  if (!clinicRows.length) {
+  if (!clinic) {
     return null;
   }
 
-  const clinic = clinicRows[0];
-
-  const timezone = isValidTimezone(clinic.timezone)
-    ? clinic.timezone
+  const timezone = isValidTimezone(clinic.queue.timezone)
+    ? clinic.queue.timezone
     : DEFAULT_TIMEZONE;
 
-  const durationMinutes = Number(
-    clinic.avg_time_per_patient,
-  );
+  const durationMinutes = clinic.queue.slotDurationMinutes;
 
   if (
     !Number.isInteger(durationMinutes) ||
@@ -206,7 +190,7 @@ export async function getPublicClinicAvailability({
      WHERE clinic_id = ?
        AND day_of_week = ?
      LIMIT 1`,
-    [clinic.id, dayNumber],
+    [clinic.clinic.id, dayNumber],
   );
 
   if (
@@ -243,7 +227,7 @@ export async function getPublicClinicAvailability({
    * Cancelled and deleted appointments do not occupy slots.
    * No-show appointments remain reserved, as required.
    */
-   const [bookingRows] = await pool.execute(
+  const [bookingRows] = await pool.execute(
     `SELECT
        TIME_FORMAT(consultation_time, '%H:%i') AS consultation_time,
        COALESCE(
@@ -258,7 +242,7 @@ export async function getPublicClinicAvailability({
        AND consultation_time IS NOT NULL`,
     [
       durationMinutes,
-      clinic.id,
+      clinic.clinic.id,
       date,
     ],
   );
@@ -268,7 +252,7 @@ export async function getPublicClinicAvailability({
      FROM tokens
      WHERE clinic_id = ?
        AND token_date = ?`,
-    [clinic.id, date],
+    [clinic.clinic.id, date],
   );
 
   const usedTokenNumbers = new Set(
@@ -298,7 +282,7 @@ export async function getPublicClinicAvailability({
     });
   }
 
-   const allSlots = [];
+  const allSlots = [];
 
   let tokenNumber = 1;
 
@@ -316,7 +300,7 @@ export async function getPublicClinicAvailability({
     tokenNumber += 1;
   }
 
-    const availableSlots = allSlots
+  const availableSlots = allSlots
     .filter((slot) => {
       if (
         date === localNow.date &&
@@ -341,4 +325,6 @@ export async function getPublicClinicAvailability({
       endTime: minutesToTime(slot.end),
       tokenNumber: slot.tokenNumber,
     }));
+
+  return availableSlots;
 }

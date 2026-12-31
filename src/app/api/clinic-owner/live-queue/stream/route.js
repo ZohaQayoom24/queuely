@@ -4,15 +4,30 @@ import {
   AuthorizationError,
   requireClinicModuleAccess,
 } from "@/lib/authorization";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/client-ip";
 import { getLiveQueue } from "@/services/liveQueueService";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const POLL_INTERVAL = 2000;
+const POLL_INTERVAL = 3000;
 const HEARTBEAT_INTERVAL = 15000;
 const STREAM_DURATION = 55000;
+const MAX_CONCURRENT_STREAMS = 5;
+
+let activeStreamCount = 0;
+
+function incrementStream() {
+  activeStreamCount += 1;
+  return activeStreamCount;
+}
+
+function decrementStream() {
+  activeStreamCount = Math.max(0, activeStreamCount - 1);
+  return activeStreamCount;
+}
 
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -21,6 +36,37 @@ function wait(ms) {
 export async function GET(request) {
   try {
     const access = await requireClinicModuleAccess("live_queue");
+
+    const clientIp = getClientIp(request);
+
+    const rateLimit = await checkRateLimit({
+      identifier: `live-queue-stream:${access.clinicId}:${access.userId}:${clientIp}`,
+      limit: 20,
+      windowSeconds: 900,
+    });
+
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { success: false, message: "Too many live queue connections." },
+        {
+          status: 429,
+          headers: { "Retry-After": "900" },
+        },
+      );
+    }
+
+    if (activeStreamCount >= MAX_CONCURRENT_STREAMS) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Too many active live queue connections. Please try again later.",
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": "30" },
+        },
+      );
+    }
 
     const encoder = new TextEncoder();
 
@@ -44,6 +90,8 @@ export async function GET(request) {
           if (closed) return;
 
           closed = true;
+
+          decrementStream();
 
           try {
             controller.close();
@@ -107,18 +155,29 @@ export async function GET(request) {
       },
 
       cancel() {
-        closed = true;
+        close();
       },
     });
 
-    return new Response(stream, {
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        Connection: "keep-alive",
-        "X-Accel-Buffering": "no",
-      },
-    });
+    incrementStream();
+
+    let streamReturned = false;
+    try {
+      const response = new Response(stream, {
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        },
+      });
+      streamReturned = true;
+      return response;
+    } finally {
+      if (!streamReturned) {
+        decrementStream();
+      }
+    }
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return NextResponse.json(

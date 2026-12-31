@@ -29,6 +29,32 @@ const envSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+
+  SHIFT_CODE_PEPPER: z
+    .string()
+    .min(32, "SHIFT_CODE_PEPPER must be at least 32 characters.")
+    .refine(
+      (value) =>
+        !/^(changeme|placeholder|your[-_]?secret|test|dev|secret)$/i.test(
+          value,
+        ),
+      "SHIFT_CODE_PEPPER must not be a placeholder value.",
+    ),
+
+  CRON_SECRET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .min(16, "CRON_SECRET must be at least 16 characters.")
+      .refine(
+        (value) =>
+          !/^(changeme|placeholder|your[-_]?secret|test|dev|secret)$/i.test(
+            value,
+          ),
+        "CRON_SECRET must not be a placeholder value.",
+      )
+      .optional(),
+  ),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
